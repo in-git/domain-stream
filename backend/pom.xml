@@ -31,6 +31,7 @@
         <easy-trans.version>3.1.4</easy-trans.version>
         <easyexcel.version>3.3.4</easyexcel.version>
         <fastjson.version>1.2.84</fastjson.version>
+        <geoip2.version>4.3.1</geoip2.version>
         <hutool.version>5.8.25</hutool.version>
         <ip2region.version>2.7.0</ip2region.version>
         <java.version>17</java.version>
@@ -293,6 +294,13 @@
                 <groupId>org.lionsoul</groupId>
                 <artifactId>ip2region</artifactId>
                 <version>${ip2region.version}</version>
+            </dependency>
+
+            <!-- geoip2：匿名代理/VPN 识别与境外定位，数据库按配置路径加载 -->
+            <dependency>
+                <groupId>com.maxmind.geoip2</groupId>
+                <artifactId>geoip2</artifactId>
+                <version>${geoip2.version}</version>
             </dependency>
 
             <!-- knife4j -->

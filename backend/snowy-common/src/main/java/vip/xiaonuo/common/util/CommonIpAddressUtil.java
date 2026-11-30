@@ -12,17 +12,14 @@
  */
 package vip.xiaonuo.common.util;
 
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.net.Ipv4Util;
 import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.JakartaServletUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
-import org.lionsoul.ip2region.xdb.Searcher;
-import vip.xiaonuo.common.exception.CommonException;
-
-import java.io.File;
-import java.io.InputStream;
+import vip.xiaonuo.common.result.IpRegion;
+import vip.xiaonuo.common.service.IpLocationService;
 
 /**
  * 根据ip地址定位工具类，离线方式
@@ -36,9 +33,8 @@ public class CommonIpAddressUtil {
 
     private static final String LOCAL_REMOTE_HOST = "0:0:0:0:0:0:0:1";
 
-    private static final String IP2REGION_DB_PATH = "/ip2region.xdb";
-
-    private static final Searcher searcher = initSearcher();
+    /** 由 IpLocationService 在 Spring 初始化时注入，避免静态工具类重复解析 */
+    private static volatile IpLocationService locationService;
 
     /**
      * 私有构造函数防止实例化
@@ -46,27 +42,9 @@ public class CommonIpAddressUtil {
     private CommonIpAddressUtil() {
     }
 
-    /**
-     * 初始化Searcher实例
-     *
-     * @return Searcher
-     */
-    private static Searcher initSearcher() {
-        try {
-            final File dbFile = FileUtil.file(FileUtil.getTmpDir() + FileUtil.FILE_SEPARATOR + IP2REGION_DB_PATH);
-            if (!FileUtil.exist(dbFile)) {
-                try (InputStream inputStream = CommonIpAddressUtil.class.getResourceAsStream(IP2REGION_DB_PATH)) {
-                    FileUtil.writeFromStream(inputStream, dbFile);
-                }
-            }
-            // 1、从 dbPath 加载整个 xdb 到内存。
-            final byte[] cBuff = Searcher.loadContentFromFile(dbFile.getPath());
-            // 2、使用上述的 cBuff 创建一个完全基于内存的查询对象。
-            return Searcher.newWithBuffer(cBuff);
-        } catch (Exception e) {
-            log.error(">>> CommonIpAddressUtil初始化异常：", e);
-            throw new CommonException("CommonIpAddressUtil初始化异常");
-        }
+    /** 供 Spring Bean 注入解析器 */
+    public static void setLocationService(IpLocationService service) {
+        locationService = service;
     }
 
     /**
@@ -80,6 +58,14 @@ public class CommonIpAddressUtil {
             return Ipv4Util.LOCAL_IP;
         }
         try {
+            // 优先从 X-Forwarded-For 取最左侧真实客户端 IP（经 Nginx 反向代理时）
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (StrUtil.isNotBlank(forwarded)) {
+                String first = forwarded.split(",")[0].trim();
+                if (StrUtil.isNotBlank(first)) return first;
+            }
+            String realIp = request.getHeader("X-Real-IP");
+            if (StrUtil.isNotBlank(realIp)) return realIp.trim();
             String remoteHost = JakartaServletUtil.getClientIP(request);
             return LOCAL_REMOTE_HOST.equals(remoteHost) ? Ipv4Util.LOCAL_IP : remoteHost;
         } catch (Exception e) {
@@ -89,18 +75,24 @@ public class CommonIpAddressUtil {
     }
 
     /**
-     * 根据IP地址离线获取城市
+     * 根据IP地址获取归属地展示文案（兼容旧调用）
      *
      * @author xuyuxiang
      * @date 2022/4/27 23:14
      */
     public static String getCityInfo(String ip) {
+        IpRegion region = getRegion(ip);
+        return region == null ? "未知" : StrUtil.blankToDefault(region.getDisplay(), "未知");
+    }
+
+    /** 获取完整归属地信息，未初始化时返回未知 */
+    public static IpRegion getRegion(String ip) {
+        if (locationService == null) return IpRegion.unknown();
         try {
-            // 3、执行查询
-            String region = searcher.search(ip.trim());
-            return region.replace("0|", "").replace("|0", "");
+            return locationService.resolve(ip);
         } catch (Exception e) {
-            return "未知";
+            log.warn(">>> IP 归属地查询异常：{}", e.getMessage());
+            return IpRegion.unknown();
         }
     }
 }

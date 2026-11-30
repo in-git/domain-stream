@@ -71,6 +71,14 @@ public class BizVisitorEvent {
     @Schema(description = "IP")
     private String ip;
 
+    /** IP 归属地展示文案 */
+    @Schema(description = "IP 归属地")
+    private String region;
+
+    /** 是否代理/VPN/机房出口：YES/NO */
+    @Schema(description = "是否代理出口")
+    private String proxyFlag;
+
     /** 浏览器UA */
     @Schema(description = "浏览器UA")
     private String userAgent;

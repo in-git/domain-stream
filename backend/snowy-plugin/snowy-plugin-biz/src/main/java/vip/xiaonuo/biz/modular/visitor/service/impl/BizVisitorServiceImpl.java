@@ -19,6 +19,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
+import vip.xiaonuo.common.result.IpRegion;
 import vip.xiaonuo.common.util.CommonIpAddressUtil;
 import vip.xiaonuo.biz.modular.article.entity.BizArticle;
 import vip.xiaonuo.biz.modular.article.mapper.BizArticleMapper;
@@ -83,6 +84,10 @@ public class BizVisitorServiceImpl extends ServiceImpl<BizVisitorEventMapper, Bi
         event.setDevice(StrUtil.blankToDefault(param.getDevice(), "DESKTOP"));
         event.setDurationSec(param.getDurationSec() == null ? 0 : param.getDurationSec());
         event.setIp(StrUtil.maxLength(ip, 50));
+        // 入库时解析一次归属地，dashboard 直接读取，避免每次请求重复查询
+        IpRegion region = CommonIpAddressUtil.getRegion(ip);
+        event.setRegion(StrUtil.maxLength(region == null ? null : region.getDisplay(), 100));
+        event.setProxyFlag(region != null && region.isProxy() ? "YES" : "NO");
         event.setUserAgent(StrUtil.maxLength(userAgent, 500));
         event.setCreateTime(new Date());
         return event;
@@ -166,7 +171,10 @@ public class BizVisitorServiceImpl extends ServiceImpl<BizVisitorEventMapper, Bi
                 v = new BizVisitorDashboardResult.LatestVisit();
                 v.setId(e.getId());
                 v.setIp(e.getIp());
-                v.setRegion(StrUtil.isBlank(e.getIp()) ? null : CommonIpAddressUtil.getCityInfo(e.getIp()));
+                // 优先读入库时保存的归属地，历史数据为空时再实时解析
+                v.setRegion(StrUtil.isNotBlank(e.getRegion())
+                        ? e.getRegion()
+                        : (StrUtil.isBlank(e.getIp()) ? null : CommonIpAddressUtil.getCityInfo(e.getIp())));
                 v.setPageType(e.getPageType());
                 v.setContentTitle(e.getContentTitle());
                 v.setDevice(e.getDevice());

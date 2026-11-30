@@ -112,6 +112,12 @@
             <artifactId>ip2region</artifactId>
         </dependency>
 
+        <!-- geoip2：匿名代理/VPN 识别与境外定位 -->
+        <dependency>
+            <groupId>com.maxmind.geoip2</groupId>
+            <artifactId>geoip2</artifactId>
+        </dependency>
+
         <!-- knife4j -->
         <dependency>
             <groupId>com.github.xiaoymin</groupId>
