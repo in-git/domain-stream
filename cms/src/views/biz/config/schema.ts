@@ -174,7 +174,17 @@ export const SPLASH_LAYOUT_KEYS: string[] = [...SPLASH_TITLE_POS_KEYS];
  */
 export const SPLASH_TITLE_SIZE_KEY = 'splashTitleFontSize';
 export const SPLASH_TITLE_COLOR_KEY = 'splashTitleColor';
-export const SPLASH_STYLE_KEYS: string[] = [SPLASH_TITLE_SIZE_KEY, SPLASH_TITLE_COLOR_KEY];
+/** 「跳过开屏」的文案与样式，独立于画布节点，方便统一配置 */
+export const SPLASH_SKIP_TEXT_KEY = 'splashSkipText';
+export const SPLASH_SKIP_SIZE_KEY = 'splashSkipFontSize';
+export const SPLASH_SKIP_COLOR_KEY = 'splashSkipColor';
+export const SPLASH_STYLE_KEYS: string[] = [
+  SPLASH_TITLE_SIZE_KEY,
+  SPLASH_TITLE_COLOR_KEY,
+  SPLASH_SKIP_TEXT_KEY,
+  SPLASH_SKIP_SIZE_KEY,
+  SPLASH_SKIP_COLOR_KEY,
+];
 
 /**
  * 开屏配置整体存进这一个属性，值是 JSON 对象。
@@ -198,6 +208,9 @@ const SPLASH_SUB_KEYS: Record<string, string> = {
   [SPLASH_TITLE_POS_KEYS[1]]: 'titlePosPortrait',
   [SPLASH_TITLE_SIZE_KEY]: 'titleFontSize',
   [SPLASH_TITLE_COLOR_KEY]: 'titleColor',
+  [SPLASH_SKIP_TEXT_KEY]: 'skipText',
+  [SPLASH_SKIP_SIZE_KEY]: 'skipFontSize',
+  [SPLASH_SKIP_COLOR_KEY]: 'skipColor',
   [SPLASH_CANVAS_KEY]: 'canvas',
 };
 
@@ -442,6 +455,10 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   },
   { key: SPLASH_TITLE_SIZE_KEY, label: '标题字号', defaultValue: '' },
   { key: SPLASH_TITLE_COLOR_KEY, label: '标题颜色', defaultValue: '' },
+  // 「跳过开屏」独立文案与样式，留空时由开屏画布节点或客户端默认值决定
+  { key: SPLASH_SKIP_TEXT_KEY, label: '跳过文案', defaultValue: '' },
+  { key: SPLASH_SKIP_SIZE_KEY, label: '跳过字号', defaultValue: '' },
+  { key: SPLASH_SKIP_COLOR_KEY, label: '跳过颜色', defaultValue: '' },
   // 开屏画布：PC / 移动两块独立画布的节点文档，由「设置开屏」弹窗的可视化编辑器写入
   { key: SPLASH_CANVAS_KEY, label: '开屏画布', defaultValue: '' },
   {

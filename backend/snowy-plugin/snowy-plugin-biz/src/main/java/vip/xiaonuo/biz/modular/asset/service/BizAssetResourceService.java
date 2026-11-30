@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetCollectUrlParam;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetResourcePageParam;
 import vip.xiaonuo.biz.modular.asset.vo.AssetCollectEventVo;
+import vip.xiaonuo.biz.modular.asset.vo.BizAssetResourceCountVo;
 import vip.xiaonuo.biz.modular.asset.vo.BizAssetResourceVo;
 
 import java.util.List;
@@ -19,8 +20,14 @@ public interface BizAssetResourceService {
 
     Page<BizAssetResourceVo> page(BizAssetResourcePageParam param);
 
+    /** 一次返回各资源类型数量与已加入素材中心数量，避免前端反复调用分页接口取统计 */
+    BizAssetResourceCountVo count();
+
     /** 把选中的远端素材下载并写入素材中心本地文件库，categoryCode 为空时按资源类型取默认分类 */
     void addToMaterial(List<String> ids, String categoryCode);
+
+    /** 一键把资源库全部素材入库，已入库且有本地文件的自动跳过，通过 emitter 推送进度 */
+    void addAllToMaterial(String categoryCode, Consumer<AssetCollectEventVo> emitter);
 
     /** 从资源库删除记录（逻辑删除，不删除已加入素材中心的文件） */
     void delete(List<String> ids);

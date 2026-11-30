@@ -18,8 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetAddToMaterialParam;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetCollectUrlParam;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetResourcePageParam;
+import vip.xiaonuo.biz.modular.asset.exception.AssetStreamAbortedException;
 import vip.xiaonuo.biz.modular.asset.service.BizAssetResourceService;
 import vip.xiaonuo.biz.modular.asset.vo.AssetCollectEventVo;
+import vip.xiaonuo.biz.modular.asset.vo.BizAssetResourceCountVo;
 import vip.xiaonuo.biz.modular.asset.vo.BizAssetResourceVo;
 import vip.xiaonuo.common.annotation.CommonLog;
 import vip.xiaonuo.common.pojo.CommonResult;
@@ -45,6 +47,12 @@ public class BizAssetResourceController {
     @GetMapping("/biz/asset-resource/page")
     public CommonResult<Page<BizAssetResourceVo>> page(BizAssetResourcePageParam param) {
         return CommonResult.data(bizAssetResourceService.page(param));
+    }
+
+    @Operation(summary = "获取远端素材数量统计")
+    @GetMapping("/biz/asset-resource/count")
+    public CommonResult<BizAssetResourceCountVo> count() {
+        return CommonResult.data(bizAssetResourceService.count());
     }
 
     @Operation(summary = "按网址采集素材")
@@ -74,6 +82,19 @@ public class BizAssetResourceController {
         return CommonResult.ok();
     }
 
+    @Operation(summary = "一键入库全部素材")
+    @CommonLog("一键入库全部素材")
+    @PostMapping(value = "/biz/asset-resource/add-all-to-material/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public void addAllToMaterialStream(@RequestBody BizAssetAddToMaterialParam param, HttpServletResponse response) throws IOException {
+        response.setCharacterEncoding("UTF-8");
+        response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8");
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("X-Accel-Buffering", "no");
+        bizAssetResourceService.addAllToMaterial(param.getCategoryCode(), event -> writeSseEvent(response, event));
+        response.getWriter().write("data: [DONE]\n\n");
+        response.getWriter().flush();
+    }
+
     @Operation(summary = "删除素材资源")
     @CommonLog("删除素材资源")
     @PostMapping("/biz/asset-resource/delete")
@@ -98,8 +119,9 @@ public class BizAssetResourceController {
         try {
             response.getWriter().write("data: " + JSONUtil.toJsonStr(event) + "\n\n");
             response.getWriter().flush();
-        } catch (IOException ignored) {
-            // 客户端断开时停止写入，采集流程本身继续执行
+        } catch (IOException e) {
+            // 客户端断开（用户点停止或关闭页面）时抛异常，让后台循环立即终止
+            throw new AssetStreamAbortedException();
         }
     }
 

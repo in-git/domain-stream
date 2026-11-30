@@ -37,12 +37,20 @@ export interface AssetResourcePage {
   pages: number;
 }
 
+export interface AssetResourceCount {
+  byType: Record<string, number>;
+  added: number;
+}
+
 export interface AssetCollectEvent {
   phase: 'progress' | 'done' | 'error';
   index: number;
   total: number;
   message: string;
   resource?: AssetResource;
+  success?: number;
+  skipped?: number;
+  fail?: number;
 }
 
 export interface AssetResourceQuery {
@@ -62,70 +70,94 @@ function qs(params: Record<string, unknown> = {}): string {
   return '?' + entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`).join('&');
 }
 
+/** 统一的 SSE 事件流读取，采集与一键入库共用 */
+async function readEventStream(
+  url: string,
+  payload: unknown,
+  onEvent: (event: AssetCollectEvent) => void,
+  failureLabel: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const response = await snowyFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const contentType = response.headers.get('content-type') || '';
+  if (!response.ok || !response.body || !contentType.includes('event-stream')) {
+    let message = `${failureLabel}请求失败 (${response.status})`;
+    try {
+      const body = await response.json() as { msg?: string };
+      message = body.msg || message;
+    } catch {
+      // 非 JSON 错误时保留状态码文案
+    }
+    throw new Error(message);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const handleFrame = (frame: string) => {
+    const dataLine = frame
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line.startsWith('data:'));
+    if (!dataLine) return;
+    const raw = dataLine.slice(5).trim();
+    if (!raw || raw === '[DONE]') return;
+    try {
+      onEvent(JSON.parse(raw) as AssetCollectEvent);
+    } catch {
+      // 忽略无法解析的心跳或异常帧，继续读取后续资源
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() || '';
+    frames.forEach(handleFrame);
+  }
+  if (buffer.trim()) handleFrame(buffer);
+}
+
 export const assetResourceApi = {
   page(params: AssetResourceQuery = {}): Promise<AssetResourcePage> {
     return snowyRequest<AssetResourcePage>(`${BASE}/page${qs({ ...params })}`);
   },
-  collectUrl(payload: { url: string; type: string; name?: string }): Promise<string> {
+  count(): Promise<AssetResourceCount> {
+    return snowyRequest<AssetResourceCount>(`${BASE}/count`);
+  },
+  collectUrl(payload: { url: string; type: string; name?: string; deepSearch?: boolean; deepDepth?: number }): Promise<string> {
     return snowyRequest<string>(`${BASE}/collect-url`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
-  async collectUrlStream(
-    payload: { url: string; type: string; name?: string; limit?: number; deepSearch?: boolean },
-    onEvent: (event: AssetCollectEvent) => void
+  collectUrlStream(
+    payload: { url: string; type: string; name?: string; limit?: number; deepSearch?: boolean; deepDepth?: number },
+    onEvent: (event: AssetCollectEvent) => void,
+    signal?: AbortSignal
   ): Promise<void> {
-    const response = await snowyFetch(`${BASE}/collect-url/stream`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const contentType = response.headers.get('content-type') || '';
-    if (!response.ok || !response.body || !contentType.includes('event-stream')) {
-      let message = `采集请求失败 (${response.status})`;
-      try {
-        const body = await response.json() as { msg?: string };
-        message = body.msg || message;
-      } catch {
-        // 非 JSON 错误时保留状态码文案
-      }
-      throw new Error(message);
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    const handleFrame = (frame: string) => {
-      const dataLine = frame
-        .split('\n')
-        .map((line) => line.trim())
-        .find((line) => line.startsWith('data:'));
-      if (!dataLine) return;
-      const raw = dataLine.slice(5).trim();
-      if (!raw || raw === '[DONE]') return;
-      try {
-        onEvent(JSON.parse(raw) as AssetCollectEvent);
-      } catch {
-        // 忽略无法解析的心跳或异常帧，继续读取后续资源
-      }
-    };
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const frames = buffer.split('\n\n');
-      buffer = frames.pop() || '';
-      frames.forEach(handleFrame);
-    }
-    if (buffer.trim()) handleFrame(buffer);
+    return readEventStream(`${BASE}/collect-url/stream`, payload, onEvent, '采集', signal);
   },
   addToMaterial(ids: string[], categoryCode?: string): Promise<void> {
     return snowyRequest<void>(`${BASE}/add-to-material`, {
       method: 'POST',
       body: JSON.stringify({ ids, categoryCode }),
     });
+  },
+  /** 一键把资源库全部素材入库，事件流实时推送进度 */
+  addAllToMaterialStream(
+    categoryCode: string | undefined,
+    onEvent: (event: AssetCollectEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
+    return readEventStream(`${BASE}/add-all-to-material/stream`, { categoryCode }, onEvent, '入库', signal);
   },
   /** 删除资源库记录（逻辑删除，不影响已加入素材中心的文件） */
   remove(ids: string[]): Promise<void> {

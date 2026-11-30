@@ -19,7 +19,14 @@ import {
 } from 'lucide-react';
 import { FilePicker } from '../../../components/FilePicker.tsx';
 import { toOriginalUrl, type DevFile } from '../../../lib/fileCenter.ts';
-import { SPLASH_AUDIO_KEY, SPLASH_CANVAS_KEY, SPLASH_DURATION_KEY } from './schema';
+import {
+  SPLASH_AUDIO_KEY,
+  SPLASH_CANVAS_KEY,
+  SPLASH_DURATION_KEY,
+  SPLASH_SKIP_COLOR_KEY,
+  SPLASH_SKIP_SIZE_KEY,
+  SPLASH_SKIP_TEXT_KEY,
+} from './schema';
 import { parseSplashCanvas, type SplashOrientation } from './splash-canvas/types';
 
 const SplashCanvasEditor = lazy(() => import('./splash-canvas'));
@@ -179,7 +186,11 @@ export function SplashMaterialDialog({
   // 没选图片背景时音频入口不出现
   const splashCanvasDoc = parseSplashCanvas(values[SPLASH_CANVAS_KEY]);
   const hasBackgroundImage = Boolean(
-    splashCanvasDoc && (splashCanvasDoc.pc.backgroundImage || splashCanvasDoc.mobile.backgroundImage)
+    splashCanvasDoc &&
+      (splashCanvasDoc.pc.backgroundVideoCover ||
+        splashCanvasDoc.pc.backgroundImage ||
+        splashCanvasDoc.mobile.backgroundVideoCover ||
+        splashCanvasDoc.mobile.backgroundImage)
   );
 
   function changeDuration(raw: string) {
@@ -257,6 +268,43 @@ export function SplashMaterialDialog({
                     </span>
                   </div>
                   <p className="mt-1.5 text-[10.5px] text-[#86868B]">留空按素材时长</p>
+                </FieldBlock>
+
+                <FieldBlock title="跳过开屏" subtitle="文案、字号与颜色，留空使用画布节点或默认样式">
+                  <div className="flex flex-col gap-2">
+                    <input
+                      type="text"
+                      value={values[SPLASH_SKIP_TEXT_KEY] || ''}
+                      onChange={(event) => onChange(SPLASH_SKIP_TEXT_KEY, event.target.value)}
+                      placeholder="跳过开屏"
+                      className="h-9 w-full rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none transition-colors placeholder:text-[#C7C7CC] focus:border-[#0071E3]"
+                    />
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="number"
+                          min={8}
+                          max={72}
+                          step={1}
+                          inputMode="numeric"
+                          value={values[SPLASH_SKIP_SIZE_KEY] || ''}
+                          onChange={(event) => onChange(SPLASH_SKIP_SIZE_KEY, event.target.value)}
+                          placeholder="14"
+                          className="h-9 w-full rounded-xl border border-[#D2D2D7] bg-white pl-3 pr-9 text-[13px] text-[#1D1D1F] outline-none focus:border-[#0071E3]"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[#86868B]">
+                          px
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={values[SPLASH_SKIP_COLOR_KEY] || ''}
+                        onChange={(event) => onChange(SPLASH_SKIP_COLOR_KEY, event.target.value)}
+                        placeholder="#FFFFFF"
+                        className="h-9 flex-1 rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none transition-colors placeholder:text-[#C7C7CC] focus:border-[#0071E3]"
+                      />
+                    </div>
+                  </div>
                 </FieldBlock>
 
                 <FieldBlock title="画布方向" subtitle="横竖屏数据互相独立">

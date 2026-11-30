@@ -27,4 +27,13 @@ public class AssetCollectEventVo {
 
     /** progress 事件中已入库的资源 */
     private BizAssetResourceVo resource;
+
+    /** 一键入库进度：成功数 */
+    private int success;
+
+    /** 一键入库进度：跳过数（已入库且有本地文件） */
+    private int skipped;
+
+    /** 一键入库进度：失败数 */
+    private int fail;
 }

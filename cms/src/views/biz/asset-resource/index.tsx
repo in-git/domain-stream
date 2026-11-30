@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CircleStop,
   Image as ImageIcon,
   Images,
   LayoutGrid,
@@ -129,10 +130,12 @@ export default function AssetResourceView() {
   const canAdd = true;
 
   const [collecting, setCollecting] = useState(false);
+  const collectAbortRef = useRef<AbortController | null>(null);
   const [collectUrlOpen, setCollectUrlOpen] = useState(false);
   const [collectUrl, setCollectUrl] = useState('');
   const [collectType, setCollectType] = useState('IMAGE');
   const [deepSearch, setDeepSearch] = useState(false);
+  const [deepDepth, setDeepDepth] = useState(2);
 
   const [collectPanelOpen, setCollectPanelOpen] = useState(false);
   const [collectPanelCollapsed, setCollectPanelCollapsed] = useState(false);
@@ -166,6 +169,12 @@ export default function AssetResourceView() {
   const [materialCategoryCode, setMaterialCategoryCode] = useState('');
   const [materialCategories, setMaterialCategories] = useState<BizCategory[]>([]);
   const [materialCategoryLoading, setMaterialCategoryLoading] = useState(false);
+  /** 一键入库：确认分类后流式处理全部资源 */
+  const [addAllDialogOpen, setAddAllDialogOpen] = useState(false);
+  const [addAllCategoryCode, setAddAllCategoryCode] = useState('');
+  const [addAllRunning, setAddAllRunning] = useState(false);
+  const [addAllPhase, setAddAllPhase] = useState<CollectPhase>('idle');
+  const [addAllProgress, setAddAllProgress] = useState({ index: 0, total: 0, success: 0, skipped: 0, fail: 0, message: '' });
   const searchTimerRef = useRef<number | null>(null);
   /** 卡片分辨率：图片 / 视频异步测量后写入，已测过的走模块级缓存 */
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
@@ -209,20 +218,16 @@ export default function AssetResourceView() {
 
   const loadCounts = useCallback(async () => {
     try {
-      const [typeResults, added] = await Promise.all([
-        Promise.all(typeOptions.map((option) =>
-          assetResourceApi.page({ current: 1, size: 1, type: option.value }))),
-        assetResourceApi.page({ current: 1, size: 1, inMaterial: 'YES' }),
-      ]);
-      const next: Record<string, number> = { ADDED: Number(added.total || 0) };
-      typeOptions.forEach((option, index) => {
-        next[option.value] = Number(typeResults[index].total || 0);
+      const data = await assetResourceApi.count();
+      const next: Record<string, number> = { ADDED: Number(data.added || 0) };
+      Object.entries(data.byType || {}).forEach(([key, value]) => {
+        next[key] = Number(value || 0);
       });
       setCounts(next);
     } catch {
       // 统计失败不影响主列表
     }
-  }, [typeOptions]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -327,6 +332,16 @@ export default function AssetResourceView() {
     setPage(1);
   }
 
+  /** 停止采集：中断 SSE 连接，后端收到断开后会终止后台入库循环 */
+  function stopCollect() {
+    if (!collectAbortRef.current) return;
+    collectAbortRef.current.abort();
+    collectAbortRef.current = null;
+    setCollectPhase('done');
+    setCollectProgress((prev) => ({ ...prev, message: '采集已停止' }));
+    showToast('采集已停止', 'warning');
+  }
+
   async function collectByUrl() {
     const url = collectUrl.trim();
     if (!url) {
@@ -337,6 +352,8 @@ export default function AssetResourceView() {
       showToast('网址需以 http:// 或 https:// 开头', 'warning');
       return;
     }
+    const controller = new AbortController();
+    collectAbortRef.current = controller;
     setCollecting(true);
     setCollectUrlOpen(false);
     setCollectPanelOpen(true);
@@ -346,11 +363,11 @@ export default function AssetResourceView() {
     setCollectProgress({
       index: 0,
       total: 0,
-      message: deepSearch ? '正在深度搜索整站内链并采集资源...' : '正在解析网址并采集资源...',
+      message: deepSearch ? `正在深度搜索本站内链（最多 ${deepDepth} 层）并采集资源...` : '正在解析网址并采集资源...',
     });
     try {
       await assetResourceApi.collectUrlStream(
-        { url, type: collectType, deepSearch },
+        { url, type: collectType, deepSearch, deepDepth: deepSearch ? deepDepth : undefined },
         (event) => {
           setCollectProgress({ index: event.index, total: event.total, message: event.message });
           const resource = event.resource;
@@ -366,18 +383,25 @@ export default function AssetResourceView() {
             setCollectUrlOpen(false);
             showToast(event.message || '采集失败', 'error');
           }
-        }
+        },
+        controller.signal
       );
       setType(collectType);
       setInMaterial('');
       setPage(1);
       await Promise.all([load(), loadCounts()]);
     } catch (err) {
-      setCollectPhase('error');
-      setCollectUrlOpen(false);
-      setCollectProgress((prev) => ({ ...prev, message: errorMessage(err) }));
-      showToast(errorMessage(err), 'error');
+      if (controller.signal.aborted) {
+        setCollectPhase('done');
+        setCollectProgress((prev) => ({ ...prev, message: '采集已停止' }));
+      } else {
+        setCollectPhase('error');
+        setCollectUrlOpen(false);
+        setCollectProgress((prev) => ({ ...prev, message: errorMessage(err) }));
+        showToast(errorMessage(err), 'error');
+      }
     } finally {
+      collectAbortRef.current = null;
       setCollecting(false);
     }
   }
@@ -410,6 +434,44 @@ export default function AssetResourceView() {
     setMaterialCategoryCode('');
     setMaterialDialog({ ids });
     void loadMaterialCategories();
+  }
+
+  /** 打开一键入库弹窗：全量入库同样允许指定素材分类 */
+  function openAddAllDialog() {
+    if (addAllRunning || busy) return;
+    setAddAllCategoryCode('');
+    setAddAllPhase('idle');
+    setAddAllProgress({ index: 0, total: 0, success: 0, skipped: 0, fail: 0, message: '' });
+    setAddAllDialogOpen(true);
+    void loadMaterialCategories();
+  }
+
+  /** 一键入库：后端逐条下载入库并通过 SSE 推送进度，已入库的自动跳过 */
+  async function startAddAll() {
+    if (addAllRunning) return;
+    setAddAllRunning(true);
+    setAddAllPhase('running');
+    try {
+      await assetResourceApi.addAllToMaterialStream(addAllCategoryCode || undefined, (event) => {
+        setAddAllProgress({
+          index: event.index,
+          total: event.total,
+          success: event.success ?? 0,
+          skipped: event.skipped ?? 0,
+          fail: event.fail ?? 0,
+          message: event.message,
+        });
+        if (event.phase === 'done') setAddAllPhase('done');
+        else if (event.phase === 'error') setAddAllPhase('error');
+      });
+      await Promise.all([load(), loadCounts()]);
+    } catch (err) {
+      setAddAllPhase('error');
+      setAddAllProgress((prev) => ({ ...prev, message: errorMessage(err) }));
+      showToast(errorMessage(err), 'error');
+    } finally {
+      setAddAllRunning(false);
+    }
   }
 
   async function submitAddToMaterial() {
@@ -587,27 +649,6 @@ export default function AssetResourceView() {
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
-            <button
-              type="button"
-              disabled={collecting}
-              onClick={() => setCollectUrlOpen(true)}
-              title="输入网址并选择资源类型进行采集"
-              className="h-9 px-4 rounded-xl border border-[#D2D2D7] bg-white text-[#1D1D1F] text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#F5F5F7] transition-colors disabled:opacity-50 disabled:hover:bg-white"
-            >
-              {collecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              {collecting ? '采集中...' : '网址采集'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCollectPanelOpen((open) => !open)}
-              title="打开采集结果模态框"
-              className="h-9 px-4 rounded-xl border border-[#D2D2D7] bg-white text-[#1D1D1F] text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#F5F5F7] transition-colors"
-            >
-              <ChevronDown className={`w-4 h-4 transition-transform ${collectPanelOpen ? 'rotate-180' : ''}`} />
-              采集结果{collectedResources.length ? ` (${collectedResources.length})` : ''}
-            </button>
-
             {canAdd && (
               <button
                 type="button"
@@ -631,6 +672,61 @@ export default function AssetResourceView() {
               删除{selected.size ? ` (${selected.size})` : ''}
             </button>
           </div>
+        </div>
+
+        {/* 采集相关功能独占一行 */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#F2F2F7]">
+          {collecting ? (
+            <button
+              type="button"
+              onClick={stopCollect}
+              title="停止采集"
+              aria-label="停止采集"
+              className="h-9 w-9 rounded-xl border border-[#FF3B30]/30 bg-[#FF3B30]/8 text-[#D70015] flex items-center justify-center hover:bg-[#FF3B30]/12 transition-colors"
+            >
+              <CircleStop className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCollectUrlOpen(true)}
+              title="输入网址并选择资源类型进行采集"
+              className="h-9 px-4 rounded-xl border border-[#D2D2D7] bg-white text-[#1D1D1F] text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#F5F5F7] transition-colors"
+            >
+              <Sparkles className="w-4 h-4" />
+              网址采集
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setCollectPanelOpen((open) => !open)}
+            title="打开采集结果模态框"
+            className="h-9 px-4 rounded-xl border border-[#D2D2D7] bg-white text-[#1D1D1F] text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#F5F5F7] transition-colors"
+          >
+            <ChevronDown className={`w-4 h-4 transition-transform ${collectPanelOpen ? 'rotate-180' : ''}`} />
+            采集结果{collectedResources.length ? ` (${collectedResources.length})` : ''}
+          </button>
+
+          {canAdd && (
+            <button
+              type="button"
+              disabled={busy || addAllRunning}
+              onClick={openAddAllDialog}
+              title="将资源库全部素材一次性加入素材中心，已入库的会自动跳过"
+              className="h-9 px-4 rounded-xl border border-[#0071E3]/30 bg-[#0071E3]/8 text-[#0071E3] text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#0071E3]/12 transition-colors disabled:opacity-50"
+            >
+              <Images className="w-4 h-4" />
+              一键入库
+            </button>
+          )}
+
+          {collecting && (
+            <span className="inline-flex items-center gap-1.5 text-[12px] text-[#0071E3]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              {collectProgress.message || '采集中...'}
+            </span>
+          )}
         </div>
 
         {/* 类型 Tab + 全选本页 */}
@@ -1008,9 +1104,36 @@ export default function AssetResourceView() {
                 />
                 <span className="min-w-0">
                   <span className="block text-[13px] font-medium text-[#1D1D1F]">深度搜索</span>
-                
+                  <span className="mt-0.5 block text-[11px] text-[#86868B]">
+                    仅扫描入口网址所在站点的内链，不跟随外链
+                  </span>
                 </span>
               </label>
+              {deepSearch && (
+                <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3.5 py-3">
+                  <label htmlFor="deep-depth" className="text-[13px] font-medium text-[#3A3A3C] shrink-0">
+                    扫描深度
+                  </label>
+                  <input
+                    id="deep-depth"
+                    type="number"
+                    min={1}
+                    max={5}
+                    step={1}
+                    inputMode="numeric"
+                    value={deepDepth}
+                    disabled={collecting}
+                    onChange={(e) => {
+                      const value = Number(e.target.value);
+                      setDeepDepth(Number.isFinite(value) ? Math.min(5, Math.max(1, Math.round(value))) : 2);
+                    }}
+                    className="h-9 w-20 rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none focus:border-[#0071E3] disabled:opacity-50"
+                  />
+                  <span className="text-[11px] text-[#86868B]">
+                    1 = 只扫入口页；最多 5 层，且最多扫描 100 个页面
+                  </span>
+                </div>
+              )}
               <div className="rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 text-[12px] leading-5 text-[#6E6E73]">
                 未勾选深度搜索时，网页地址默认采集前 20 张；图片与 SVG 单张最大 50MB，视频最大 500MB。相同图片按资源 ID 去重，重复采集会更新已有记录。
               </div>
@@ -1041,7 +1164,7 @@ export default function AssetResourceView() {
 
       {/* 预览弹窗：沿用暗色遮罩，与其他模块预览体验一致 */}
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4" onClick={() => setPreview(null)}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 px-4" onClick={() => setPreview(null)}>
           <button className="absolute top-5 right-5 text-white/80" onClick={() => setPreview(null)} aria-label="关闭预览">
             <X className="w-6 h-6" />
           </button>
@@ -1130,6 +1253,17 @@ export default function AssetResourceView() {
               <span className="text-[11px] text-[#86868B] tabular-nums">
                 {collectedResources.length}/{collectProgress.total || 0}
               </span>
+              {collecting && (
+                <button
+                  type="button"
+                  onClick={stopCollect}
+                  title="停止采集"
+                  aria-label="停止采集"
+                  className="text-[#D70015] hover:text-[#FF3B30] shrink-0"
+                >
+                  <CircleStop className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setCollectPanelOpen(false)}
@@ -1208,7 +1342,7 @@ export default function AssetResourceView() {
       {/* 加入素材中心：先选择素材分类 */}
       {materialDialog && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 px-4"
           onClick={() => { if (!busy) setMaterialDialog(null); }}
         >
           <div
@@ -1260,6 +1394,101 @@ export default function AssetResourceView() {
                 加入
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 一键入库：选分类后流式处理全部资源，已入库的自动跳过 */}
+      {addAllDialogOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 px-4"
+          onClick={() => { if (!addAllRunning) setAddAllDialogOpen(false); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="一键入库"
+            className="w-full max-w-md bg-white rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.24)] p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-[15px] font-semibold text-[#1D1D1F]">一键入库</h3>
+              <p className="mt-1 text-[12px] text-[#86868B] leading-5">
+                将资源库全部素材加入素材中心，已入库且有本地文件的会自动跳过。图片会转成 WebP 入库，过程可能较久。
+              </p>
+            </div>
+
+            {addAllPhase === 'idle' ? (
+              <>
+                <SelectField
+                  value={addAllCategoryCode}
+                  onChange={setAddAllCategoryCode}
+                  label="素材分类"
+                  ariaLabel="选择素材分类"
+                  isDisabled={materialCategoryLoading}
+                  placeholder={materialCategoryLoading ? '正在加载分类...' : '默认分类（按资源类型）'}
+                  options={[
+                    { value: '', label: '默认分类（按资源类型）' },
+                    ...materialCategories
+                      .filter((category) => !!category.code)
+                      .map((category) => ({
+                        value: category.code as string,
+                        label: category.name || category.code || '未命名分类',
+                      })),
+                  ]}
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddAllDialogOpen(false)}
+                    className="h-9 px-4 rounded-lg border border-[#D2D2D7] bg-white text-[#1D1D1F] text-[13px] hover:bg-[#F5F5F7] transition-colors"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void startAddAll()}
+                    className="h-9 px-4 rounded-lg bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Images className="w-4 h-4" />
+                    开始入库
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-xl bg-[#F5F5F7] px-3.5 py-3 space-y-2">
+                  {addAllPhase === 'running' && (
+                    <div className="h-1.5 rounded-full bg-[#E5E5EA] overflow-hidden">
+                      <div
+                        className="h-full bg-[#0071E3] transition-all"
+                        style={{ width: `${addAllProgress.total ? Math.round(addAllProgress.index / addAllProgress.total * 100) : 0}%` }}
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 text-[12px] text-[#6E6E73]">
+                    {addAllPhase === 'running' && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0071E3]" />}
+                    <span>{addAllProgress.message}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] tabular-nums">
+                    <span className="text-[#1D1D1F]">进度 {addAllProgress.index}/{addAllProgress.total}</span>
+                    <span className="text-[#248A3D]">成功 {addAllProgress.success}</span>
+                    <span className="text-[#86868B]">跳过 {addAllProgress.skipped}</span>
+                    <span className="text-[#D70015]">失败 {addAllProgress.fail}</span>
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={addAllRunning}
+                    onClick={() => setAddAllDialogOpen(false)}
+                    className="h-9 px-4 rounded-lg bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] transition-colors disabled:opacity-50"
+                  >
+                    {addAllRunning ? '入库中...' : '完成'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

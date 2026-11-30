@@ -159,6 +159,9 @@ const SPLASH_SUB_KEYS: Record<string, string> = {
   splashTitlePosPortrait: 'titlePosPortrait',
   splashTitleFontSize: 'titleFontSize',
   splashTitleColor: 'titleColor',
+  splashSkipText: 'skipText',
+  splashSkipFontSize: 'skipFontSize',
+  splashSkipColor: 'skipColor',
   splashCanvas: 'canvas',
 };
 

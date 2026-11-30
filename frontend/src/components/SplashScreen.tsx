@@ -129,7 +129,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
     canvas?.nodes.find(
       (node): node is SplashTextNode => node.type === 'text' && node.fixed === 'skip'
     ) ?? null;
-  // 背景视频只跟随当前方向的画布，横竖屏各自独立；背景模式为图片时不渲染视频
+  // 只按后台 backgroundKind 渲染：选了图片就不播视频；旧配置没写 kind 时有视频即视频
   const backgroundVideoUrl =
     canvas?.backgroundVideo && canvas.backgroundKind !== 'image'
       ? publicFileUrl(canvas.backgroundVideo)
@@ -144,6 +144,17 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   const portraitVideo = rawPortraitVideo || rawLandscapeVideo;
   const landscapeImage = rawLandscapeImage || rawPortraitImage;
   const portraitImage = rawPortraitImage || rawLandscapeImage;
+
+  // 调试：打印完整客户端配置，包含原始配置、展开后的 splash 与解析后的画布
+  useEffect(() => {
+    let parsedSplash: unknown = null;
+    try {
+      parsedSplash = JSON.parse(config.splash || '{}');
+    } catch {
+      parsedSplash = config.splash || '';
+    }
+    console.log('[Splash][config.splash]', parsedSplash);
+  }, [config, canvasDoc]);
 
   // 旧版兜底素材：画布一旦保存过就以画布为准，旧字段只在完全没有画布文档时生效
   const legacyMode = canvas ? null : resolveSplashMode(config);
@@ -160,6 +171,40 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   // 后台「设置开屏素材 → 样式」里调整过的字号 / 颜色，留空沿用默认样式
   const titleSize = Number((config.splashTitleFontSize || '').trim()) || 0;
   const titleColor = (config.splashTitleColor || '').trim();
+  // CMS 里单独配置的「跳过开屏」文案 / 字号 / 颜色；留空时沿用画布节点或默认值
+  const skipText = (config.splashSkipText || '').trim();
+  const skipSize = Number((config.splashSkipFontSize || '').trim()) || 0;
+  const skipColor = (config.splashSkipColor || '').trim();
+  // 画布里的固定节点提供位置 / 对齐 / 旋转；CMS 单独配置的文案样式优先级更高
+  const skipNodeStyle: CSSProperties | undefined =
+    skipNode && canvas
+      ? {
+          left: `${(skipNode.x / canvas.width) * 100}%`,
+          top: `${(skipNode.y / canvas.height) * 100}%`,
+          width: `${(skipNode.width / canvas.width) * 100}%`,
+          height: `${(skipNode.height / canvas.height) * 100}%`,
+          color: skipNode.color,
+          fontSize: `${(skipNode.fontSize / canvas.width) * 100}vw`,
+          fontWeight: skipNode.fontWeight,
+          textAlign: skipNode.align,
+          justifyContent:
+            skipNode.align === 'left'
+              ? 'flex-start'
+              : skipNode.align === 'right'
+                ? 'flex-end'
+                : 'center',
+          transform: skipNode.rotation ? `rotate(${skipNode.rotation}deg)` : undefined,
+          transformOrigin: '50% 50%',
+        }
+      : undefined;
+  const skipStyle: CSSProperties | undefined =
+    skipNodeStyle || skipColor || skipSize
+      ? {
+          ...(skipNodeStyle || {}),
+          ...(skipColor ? { color: skipColor } : {}),
+          ...(skipSize ? { fontSize: `${skipSize}px` } : {}),
+        }
+      : undefined;
   // 音频只在图片背景下播放：视频开屏（旧配置）和画布背景视频都自带声音，不叠加音频
   const audioUrl =
     videoUrl || backgroundVideoUrl ? '' : publicFileUrl(config.splashAudioUrl);
@@ -359,19 +404,18 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
                 : 'hidden',
           }}
         >
-          {/* 背景图铺在最底层，铺法跟后台画布配置一致；单独一层裁切，保证任何铺法都不超出画布 */}
-          {canvas.backgroundKind !== 'image' && canvas.backgroundVideo ? (
-            // 背景模式为视频时播放背景视频，铺法复用同一套样式
+          {/* 按后台 backgroundKind 渲染背景图 / 背景视频，两者共用铺法与滤镜 */}
+          {backgroundVideoUrl ? (
             <div className="absolute inset-0 overflow-hidden">
               <video
                 ref={backgroundVideoRef}
-                src={publicFileUrl(canvas.backgroundVideo)}
+                src={backgroundVideoUrl}
                 poster={canvas.backgroundVideoCover ? publicFileUrl(canvas.backgroundVideoCover) : undefined}
                 autoPlay
                 muted
                 loop
                 playsInline
-                style={backgroundImageStyle(
+                style={backgroundMediaStyle(
                   canvas.backgroundMode,
                   canvas.backgroundFilter
                 )}
@@ -384,7 +428,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
                 src={publicFileUrl(canvas.backgroundImage)}
                 alt=""
                 aria-hidden="true"
-                style={backgroundImageStyle(
+                style={backgroundMediaStyle(
                   canvas.backgroundMode,
                   canvas.backgroundFilter
                 )}
@@ -447,37 +491,14 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         whileHover={{ opacity: 1 }}
         whileTap={{ scale: 0.96 }}
         transition={{ delay: 0.45 }}
-        style={
-          skipNode && canvas
-            ? {
-                left: `${(skipNode.x / canvas.width) * 100}%`,
-                top: `${(skipNode.y / canvas.height) * 100}%`,
-                width: `${(skipNode.width / canvas.width) * 100}%`,
-                height: `${(skipNode.height / canvas.height) * 100}%`,
-                color: skipNode.color,
-                fontSize: `${(skipNode.fontSize / canvas.width) * 100}vw`,
-                fontWeight: skipNode.fontWeight,
-                textAlign: skipNode.align,
-                justifyContent:
-                  skipNode.align === 'left'
-                    ? 'flex-start'
-                    : skipNode.align === 'right'
-                      ? 'flex-end'
-                      : 'center',
-                transform: skipNode.rotation
-                  ? `rotate(${skipNode.rotation}deg)`
-                  : undefined,
-                transformOrigin: '50% 50%',
-              }
-            : undefined
-        }
+        style={skipStyle}
         className={
-          skipNode
+          skipNodeStyle
             ? 'absolute z-20 flex items-center justify-center p-0 text-app-subtle transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] rounded-app'
             : `absolute z-20 top-5 left-5 px-4 py-2 min-h-[44px] text-xs font-medium text-app-subtle hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] rounded-app`
         }
       >
-        {skipNode?.text || '跳过开屏'}
+        {skipText || skipNode?.text || '跳过开屏'}
       </motion.button>
     </motion.div>
   );
@@ -499,7 +520,7 @@ function textDecorationCss(decoration: SplashTextNode['decoration']): string {
  *   stretch-x  → 宽撑满、高等比，垂直居中
  *   stretch-y  → 高撑满、宽等比，水平居中
  */
-function backgroundImageStyle(
+function backgroundMediaStyle(
   mode: SplashImageMode = 'cover',
   filter?: SplashFilterParams
 ): CSSProperties {

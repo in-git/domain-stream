@@ -81,9 +81,7 @@ import {
   Ungroup,
 } from 'lucide-react';
 import { FilePicker } from '../FilePicker.tsx';
-import { VideoPicker } from '../VideoPicker.tsx';
 import { snowyFetch } from '../../lib/snowy.ts';
-import type { VideoItem } from '../../types/cms.ts';
 import { toOriginalUrl, type DevFile } from '../../lib/fileCenter.ts';
 import { registerPendingFile } from '../../lib/pendingUploads.ts';
 import {
@@ -592,8 +590,6 @@ export function CanvasEditor({
   >('node');
   /** 右键菜单：命中节点 + 菜单在画布容器内的坐标 */
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  /** 背景视频选择器（视频模块）：替代文件中心选择视频 */
-  const [videoPickerOpen, setVideoPickerOpen] = useState(false);
   const rightDownRef = useRef<string | null>(null);
   /** 外部换文档 / 撤销重做时递增，用来强制重挂 Leafer 实例 */
   const [revision, setRevision] = useState(0);
@@ -1401,10 +1397,10 @@ export function CanvasEditor({
     // revision：外部换文档 / 撤销重做时重挂实例
   }, [syncFromCanvas, revision, snap, updateSelection]);
 
-  // 告诉外层弹窗：选择器 / 视频选择器 / 右键菜单 / 绘制模式打开时 Esc 先由它们自己处理
+  // 告诉外层弹窗：选择器 / 右键菜单 / 绘制模式打开时 Esc 先由它们自己处理
   useEffect(() => {
-    onOverlayChange?.(pickerOpen || videoPickerOpen || menu !== null || drawMode !== null);
-  }, [pickerOpen, videoPickerOpen, menu, drawMode, onOverlayChange]);
+    onOverlayChange?.(pickerOpen || menu !== null || drawMode !== null);
+  }, [pickerOpen, menu, drawMode, onOverlayChange]);
 
   // 右键菜单打开时 Esc 只关菜单
   useEffect(() => {
@@ -2386,8 +2382,14 @@ export function CanvasEditor({
   /** 选画布背景图：结果写进画布配置而不是变成组件（与背景视频并存，视频优先渲染） */
   function pickBackgroundImage() {
     if (pickImage) {
-      Promise.resolve(pickImage())
-        .then((url) => (url ? patchCanvas({ backgroundImage: url.trim() }) : undefined))
+      Promise
+        .resolve(pickImage())
+        .then((url) => {
+          if (!url) return;
+          const stored = url.trim();
+          patchCanvas({ backgroundImage: stored, backgroundVideoCover: stored });
+          setBackgroundPreviewKind('image');
+        })
         .catch(() => undefined);
       return;
     }
@@ -2396,22 +2398,11 @@ export function CanvasEditor({
     setPickerOpen(true);
   }
 
-  /** 选画布背景视频：打开视频选择器（视频模块），选中后视频与封面一起写进画布配置 */
+  /** 选画布背景视频：从文件选择器挑视频，写进画布配置 */
   function pickBackgroundVideo() {
-    setVideoPickerOpen(true);
-  }
-
-  /** 视频选择器确认：视频地址与封面都存纯后端路径，与背景图并存（视频优先渲染） */
-  function handleVideoPicked(items: VideoItem[]) {
-    const video = items[0];
-    setVideoPickerOpen(false);
-    if (!video) return;
-    const toStored = (raw?: string) =>
-      (raw || '').trim().replace(/^https?:\/\/[^/]+/i, '').replace(/^\/snowy/, '');
-    patchCanvas({
-      backgroundVideo: toStored(video.videoUrl),
-      backgroundVideoCover: toStored(video.coverUrl),
-    });
+    setReplacingId(null);
+    setPickerTarget('background-video');
+    setPickerOpen(true);
   }
 
   function closePicker() {
@@ -2427,13 +2418,15 @@ export function CanvasEditor({
     closePicker();
     if (!file) return;
     const stored = toOriginalUrl(file).replace(/^\/snowy/, '');
-    // 背景：图 / 视频可以同时保留，渲染时视频优先；删除由封面上的删除按钮负责
+    // 背景：图 / 视频可以同时保留；换视频时清掉旧封面，避免继续显示上一个视频的帧
     if (target === 'background-video') {
-      patchCanvas({ backgroundVideo: stored });
+      patchCanvas({ backgroundVideo: stored, backgroundVideoCover: '' });
+      setBackgroundPreviewKind('video');
       return;
     }
     if (target === 'background-image') {
-      patchCanvas({ backgroundImage: stored });
+      patchCanvas({ backgroundImage: stored, backgroundVideoCover: stored });
+      setBackgroundPreviewKind('image');
       return;
     }
     // SVG 组件：换图后不再关联内置图形，颜色由文件本身决定
@@ -2508,7 +2501,7 @@ export function CanvasEditor({
     onCanvasPatch: patchCanvas,
     onFitView: () => resetViewRef.current?.(),
     onPickBackgroundImage: pickBackgroundImage,
-    onClearBackgroundImage: () => patchCanvas({ backgroundImage: '' }),
+    onClearBackgroundImage: () => patchCanvas({ backgroundImage: '', backgroundVideoCover: '' }),
     onPickBackgroundVideo: pickBackgroundVideo,
     onClearBackgroundVideo: () => patchCanvas({ backgroundVideo: '', backgroundVideoCover: '' }),
     onBackgroundKindChange: setBackgroundPreviewKind,
@@ -2919,14 +2912,6 @@ export function CanvasEditor({
         }
         title={PICKER_TITLES[pickerTarget]}
         onSelect={handlePicked}
-      />
-
-      {/* 背景视频选择器：从视频模块选视频，视频地址与封面一起回填画布 */}
-      <VideoPicker
-        open={videoPickerOpen}
-        onClose={() => setVideoPickerOpen(false)}
-        onSelect={handleVideoPicked}
-        title="选择背景视频"
       />
 
       {/* HTML 代码弹窗：新增或编辑 HTML 组件 */}

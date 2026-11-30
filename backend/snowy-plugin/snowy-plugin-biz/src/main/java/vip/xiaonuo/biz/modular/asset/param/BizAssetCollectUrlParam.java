@@ -23,6 +23,9 @@ public class BizAssetCollectUrlParam {
     @Schema(description = "自定义名称，为空则从网址推断")
     private String name;
 
-    @Schema(description = "是否深度搜索整站内链，默认false")
+    @Schema(description = "是否深度搜索本站内链，默认false")
     private Boolean deepSearch;
+
+    @Schema(description = "深度搜索的站内链接层级：1 只扫入口页，2 再扫一层内链；默认2，最大5")
+    private Integer deepDepth;
 }

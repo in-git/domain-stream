@@ -593,12 +593,12 @@ export function CanvasNodeInspector({
               <div className="flex flex-col gap-2">
                 <BackgroundCover
                   label="图片"
-                  filled={!!backgroundImage}
+                  filled={!!(backgroundImage || backgroundVideoCover)}
                   onPick={onPickBackgroundImage}
                   onRemove={onClearBackgroundImage}
                   cover={
                     <img
-                      src={previewUrl(backgroundImage)}
+                      src={previewUrl(backgroundVideoCover || backgroundImage)}
                       alt=""
                       className="h-[88px] w-full object-cover"
                     />

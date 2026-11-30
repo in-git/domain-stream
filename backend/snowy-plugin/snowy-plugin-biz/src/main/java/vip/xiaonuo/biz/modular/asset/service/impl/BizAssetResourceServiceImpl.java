@@ -21,6 +21,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import vip.xiaonuo.biz.modular.asset.entity.BizAssetResource;
 import vip.xiaonuo.biz.modular.asset.enums.BizAssetCategoryEnum;
+import vip.xiaonuo.biz.modular.asset.exception.AssetStreamAbortedException;
 import vip.xiaonuo.biz.modular.asset.mapper.BizAssetResourceMapper;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetCollectUrlParam;
 import vip.xiaonuo.biz.modular.asset.param.BizAssetResourcePageParam;
@@ -29,6 +30,7 @@ import vip.xiaonuo.biz.modular.asset.util.AssetHttpUtil;
 import vip.xiaonuo.biz.modular.asset.util.AssetPageRenderer;
 import vip.xiaonuo.biz.modular.asset.util.ByteArrayMultipartFile;
 import vip.xiaonuo.biz.modular.asset.vo.AssetCollectEventVo;
+import vip.xiaonuo.biz.modular.asset.vo.BizAssetResourceCountVo;
 import vip.xiaonuo.biz.modular.asset.vo.BizAssetResourceVo;
 import vip.xiaonuo.common.exception.CommonException;
 import vip.xiaonuo.common.page.CommonPageRequest;
@@ -77,6 +79,15 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
     private static final List<String> COLLECT_TYPES = Arrays.asList("IMAGE", "VIDEO", "SVG", "ICON");
 
     private static final int DEEP_PAGE_TIMEOUT = 20000;
+
+    /** 深度搜索默认层级：入口页 + 一层站内链接 */
+    private static final int DEFAULT_DEEP_DEPTH = 2;
+
+    /** 深度搜索最大层级，避免用户传入过大值导致抓取失控 */
+    private static final int MAX_DEEP_DEPTH = 5;
+
+    /** 深度搜索最多扫描页面数，作为层数之外的兜底上限 */
+    private static final int MAX_DEEP_PAGES = 100;
 
     /** 页面中需要继续跟踪的链接 */
     private static final Pattern HREF_PATTERN = Pattern.compile(
@@ -166,6 +177,21 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
     }
 
     @Override
+    public BizAssetResourceCountVo count() {
+        BizAssetResourceCountVo result = new BizAssetResourceCountVo();
+        Map<String, Long> byType = new LinkedHashMap<>();
+        for (Map<String, Object> row : resourceMapper.countGroupByType()) {
+            Object type = row.get("type");
+            Object count = row.get("count");
+            if (type == null || count == null) continue;
+            byType.put(String.valueOf(type), ((Number) count).longValue());
+        }
+        result.setByType(byType);
+        result.setAdded(resourceMapper.countAdded());
+        return result;
+    }
+
+    @Override
     public void addToMaterial(List<String> ids, String categoryCode) {
         if (CollUtil.isEmpty(ids)) {
             throw new CommonException("请选择要加入素材中心的素材");
@@ -184,39 +210,7 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
                 continue;
             }
             try {
-                byte[] bytes = this.proxy(resource.getId(), true);
-                if (bytes.length == 0) {
-                    throw new CommonException("下载内容为空");
-                }
-                String uploadCategoryCode = StrUtil.isNotBlank(targetCategoryCode)
-                        ? targetCategoryCode
-                        : (BizAssetCategoryEnum.ICON.getValue().equals(resource.getType())
-                        ? BizAssetCategoryEnum.ICON.getValue()
-                        : BizAssetCategoryEnum.WALLPAPER.getValue());
-                String suffix = StrUtil.blankToDefault(resource.getSuffix(), "jpg");
-                byte[] uploadBytes = bytes;
-                String uploadSuffix = suffix;
-                String uploadContentType = contentType(resource.getId());
-                // 采集图片统一转 WebP 后再落素材中心；GIF/SVG/WebP 保持原样
-                if (isConvertibleImageSuffix(suffix)) {
-                    uploadBytes = convertToWebP(bytes);
-                    uploadSuffix = "webp";
-                    uploadContentType = "image/webp";
-                }
-
-                String safeKey = StrUtil.blankToDefault(resource.getSourceKey(), IdWorker.getIdStr())
-                        .replaceAll("[^a-zA-Z0-9_-]", "_");
-                String fileName = safeKey + StrUtil.DOT + uploadSuffix;
-
-                String fileId = devFileApi.uploadAssetReturnId(
-                        null,
-                        new ByteArrayMultipartFile(uploadBytes, "file", fileName, uploadContentType),
-                        "MATERIAL",
-                        uploadCategoryCode);
-
-                resource.setInMaterial(YES);
-                resource.setMaterialFileId(fileId);
-                resourceMapper.updateById(resource);
+                saveOneToMaterial(resource, targetCategoryCode);
                 success++;
             } catch (Exception e) {
                 fail++;
@@ -230,6 +224,99 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         if (fail > 0) {
             log.warn("加入素材中心完成，成功 {} 条，失败 {} 条", success, fail);
         }
+    }
+
+    /** 把单条远端素材下载并写入素材中心，成功后回写入库标记 */
+    private void saveOneToMaterial(BizAssetResource resource, String targetCategoryCode) {
+        byte[] bytes = this.proxy(resource.getId(), true);
+        if (bytes.length == 0) {
+            throw new CommonException("下载内容为空");
+        }
+        String uploadCategoryCode = StrUtil.isNotBlank(targetCategoryCode)
+                ? targetCategoryCode
+                : (BizAssetCategoryEnum.ICON.getValue().equals(resource.getType())
+                ? BizAssetCategoryEnum.ICON.getValue()
+                : BizAssetCategoryEnum.WALLPAPER.getValue());
+        String suffix = StrUtil.blankToDefault(resource.getSuffix(), "jpg");
+        byte[] uploadBytes = bytes;
+        String uploadSuffix = suffix;
+        String uploadContentType = contentType(resource.getId());
+        // 采集图片统一转 WebP 后再落素材中心；GIF/SVG/WebP 保持原样
+        if (isConvertibleImageSuffix(suffix)) {
+            uploadBytes = convertToWebP(bytes);
+            uploadSuffix = "webp";
+            uploadContentType = "image/webp";
+        }
+
+        String safeKey = StrUtil.blankToDefault(resource.getSourceKey(), IdWorker.getIdStr())
+                .replaceAll("[^a-zA-Z0-9_-]", "_");
+        String fileName = safeKey + StrUtil.DOT + uploadSuffix;
+
+        String fileId = devFileApi.uploadAssetReturnId(
+                null,
+                new ByteArrayMultipartFile(uploadBytes, "file", fileName, uploadContentType),
+                "MATERIAL",
+                uploadCategoryCode);
+
+        resource.setInMaterial(YES);
+        resource.setMaterialFileId(fileId);
+        resourceMapper.updateById(resource);
+    }
+
+    @Override
+    public void addAllToMaterial(String categoryCode, Consumer<AssetCollectEventVo> emitter) {
+        String targetCategoryCode = StrUtil.trim(categoryCode);
+        LambdaQueryWrapper<BizAssetResource> query = Wrappers.lambdaQuery();
+        query.eq(BizAssetResource::getStatus, ACTIVE);
+        query.eq(BizAssetResource::getSource, COLLECTED_SOURCE);
+        query.orderByDesc(BizAssetResource::getCreateTime);
+        List<BizAssetResource> resources = resourceMapper.selectList(query);
+        int total = resources.size();
+        try {
+            emitAddAll(emitter, "progress", 0, total, "开始入库，共 " + total + " 个资源", 0, 0, 0, null);
+
+            int success = 0;
+            int fail = 0;
+            int skipped = 0;
+            for (int i = 0; i < resources.size(); i++) {
+                BizAssetResource resource = resources.get(i);
+                if (YES.equals(resource.getInMaterial()) && isLocalMaterial(resource.getMaterialFileId())) {
+                    skipped++;
+                    continue;
+                }
+                String message = "正在入库第 " + (i + 1) + "/" + total + " 个";
+                try {
+                    saveOneToMaterial(resource, targetCategoryCode);
+                    success++;
+                    emitAddAll(emitter, "progress", i + 1, total, message, success, skipped, fail, toVo(resource));
+                } catch (AssetStreamAbortedException e) {
+                    throw e;
+                } catch (Exception e) {
+                    fail++;
+                    log.warn("一键入库：素材 {} 失败：{}", resource.getSourceKey(), e.getMessage());
+                    emitAddAll(emitter, "progress", i + 1, total, message, success, skipped, fail, null);
+                }
+            }
+            emitAddAll(emitter, "done", total, total,
+                    "入库完成：成功 " + success + " 个，跳过 " + skipped + " 个，失败 " + fail + " 个",
+                    success, skipped, fail, null);
+        } catch (AssetStreamAbortedException e) {
+            log.info("一键入库已被用户停止");
+        }
+    }
+
+    private void emitAddAll(Consumer<AssetCollectEventVo> emitter, String phase, int index, int total,
+                            String message, int success, int skipped, int fail, BizAssetResourceVo resource) {
+        AssetCollectEventVo event = new AssetCollectEventVo();
+        event.setPhase(phase);
+        event.setIndex(index);
+        event.setTotal(total);
+        event.setMessage(message);
+        event.setResource(resource);
+        event.setSuccess(success);
+        event.setSkipped(skipped);
+        event.setFail(fail);
+        emitter.accept(event);
     }
 
     /** 只有会丢失动图/矢量信息的格式不转换，普通位图统一转 WebP */
@@ -302,7 +389,8 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         }
 
         boolean deep = isDeepSearch(param);
-        DeepCollectResult deepResult = deep ? resolveDeepMediaUrls(url, fetched, type, null) : null;
+        int deepDepth = resolveDeepDepth(param);
+        DeepCollectResult deepResult = deep ? resolveDeepMediaUrls(url, fetched, type, deepDepth, null) : null;
         List<String> mediaUrls = deep
                 ? deepResult.mediaUrls
                 : resolveRenderedMediaUrls(url, fetched, type);
@@ -333,11 +421,12 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
             HttpFetchResult fetched = fetchUrl(url, 60000);
             boolean htmlPage = isHtml(fetched);
             boolean deep = isDeepSearch(param);
+            int deepDepth = resolveDeepDepth(param);
             DeepCollectResult deepResult = null;
             List<String> mediaUrls;
             if (htmlPage) {
                 if (deep) {
-                    deepResult = resolveDeepMediaUrls(url, fetched, type, emitter);
+                    deepResult = resolveDeepMediaUrls(url, fetched, type, deepDepth, emitter);
                     mediaUrls = deepResult.mediaUrls;
                 } else {
                     emit(emitter, "progress", 0, 0, "正在渲染页面，等待动态内容加载", null);
@@ -369,6 +458,9 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
             String deepInfo = deepResult == null ? "" : "，深度搜索扫描 " + deepResult.scannedPages + " 个页面";
             emit(emitter, "done", mediaUrls.size(), mediaUrls.size(),
                     "采集完成：成功 " + success + " 个，失败 " + fail + " 个" + deepInfo, null);
+        } catch (AssetStreamAbortedException e) {
+            // 用户主动停止，后台任务立即结束
+            log.info("网址采集已被用户停止");
         } catch (CommonException e) {
             emit(emitter, "error", 0, 0, e.getMessage(), null);
         } catch (Exception e) {
@@ -536,45 +628,70 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         return param != null && Boolean.TRUE.equals(param.getDeepSearch());
     }
 
+    /** 深度层级限制在 1~5，非法值回退默认值 */
+    private int resolveDeepDepth(BizAssetCollectUrlParam param) {
+        Integer depth = param == null ? null : param.getDeepDepth();
+        if (depth == null || depth < 1) return DEFAULT_DEEP_DEPTH;
+        return Math.min(depth, MAX_DEEP_DEPTH);
+    }
+
     /**
-     * 深度搜索：从入口页开始按站内链接广度优先抓取。
-     * 页面按规范化 URL 去重，资源按规范资源 ID 去重，同一资源只保留质量最高的地址。
+     * 深度搜索：从入口页开始，只跟踪入口站点的内链，按层级广度优先抓取。
+     * 层级 1 只扫入口页；层级 2 再扫入口页的一层站内链接，以此类推。
+     * 页面按规范化 URL 去重，资源按规范资源 ID 去重，同一资源只保留质量最高的地址；
+     * 同时受最大层级与最大页面数双重限制，避免无限抓取。
      */
     private DeepCollectResult resolveDeepMediaUrls(String startUrl, HttpFetchResult firstPage,
-                                                   String type, Consumer<AssetCollectEventVo> emitter) {
-        Queue<String> queue = new ArrayDeque<>();
+                                                   String type, int maxDepth,
+                                                   Consumer<AssetCollectEventVo> emitter) {
+        Queue<DeepPage> queue = new ArrayDeque<>();
         Set<String> visitedPages = new HashSet<>();
         Set<String> queuedPages = new HashSet<>();
         Map<String, String> chosen = new LinkedHashMap<>();
 
-        queue.add(startUrl);
+        queue.add(new DeepPage(startUrl, 0));
         queuedPages.add(canonicalPageKey(startUrl));
 
         int scanned = 0;
-        while (!queue.isEmpty()) {
-            String pageUrl = queue.poll();
-            if (!visitedPages.add(canonicalPageKey(pageUrl))) {
+        while (!queue.isEmpty() && scanned < MAX_DEEP_PAGES) {
+            DeepPage task = queue.poll();
+            if (!visitedPages.add(canonicalPageKey(task.url))) {
                 continue;
             }
-            HttpFetchResult page = scanned == 0 ? firstPage : fetchUrlQuietly(pageUrl);
+            HttpFetchResult page = scanned == 0 ? firstPage : fetchUrlQuietly(task.url);
             if (page == null || !isHtml(page)) {
                 continue;
             }
 
-            collectMediaUrls(pageUrl, page, type, chosen);
-            for (String link : extractInternalLinks(pageUrl, page)) {
-                String key = canonicalPageKey(link);
-                if (!visitedPages.contains(key) && queuedPages.add(key)) {
-                    queue.add(link);
+            collectMediaUrls(task.url, page, type, chosen);
+            // 到达层级上限后不再跟踪内链，避免无限深挖
+            if (task.depth + 1 < maxDepth) {
+                for (String link : extractInternalLinks(startUrl, task.url, page)) {
+                    String key = canonicalPageKey(link);
+                    if (!visitedPages.contains(key) && queuedPages.add(key)) {
+                        queue.add(new DeepPage(link, task.depth + 1));
+                    }
                 }
             }
             scanned++;
             if (emitter != null) {
                 emit(emitter, "progress", 0, 0,
-                        "深度搜索：已扫描 " + scanned + " 个页面，发现 " + chosen.size() + " 个资源", null);
+                        "深度搜索：已扫描 " + scanned + " 个站内页面（层级 " + (task.depth + 1) + "/" + maxDepth
+                                + "），发现 " + chosen.size() + " 个资源", null);
             }
         }
         return new DeepCollectResult(new ArrayList<>(chosen.values()), scanned);
+    }
+
+    /** 深度搜索的待抓取页面及其层级 */
+    private static class DeepPage {
+        private final String url;
+        private final int depth;
+
+        private DeepPage(String url, int depth) {
+            this.url = url;
+            this.depth = depth;
+        }
     }
 
     /** 内链抓取失败不能中断整站采集 */
@@ -587,16 +704,21 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         }
     }
 
-    /** 只跟踪同站 http/https 页面链接，排除静态资源和锚点 */
-    private List<String> extractInternalLinks(String baseUrl, HttpFetchResult fetched) {
+    /**
+     * 只跟踪入口站点的页面链接（scheme + host + port 全部一致），排除外链、静态资源和锚点。
+     * 相对路径基于当前页解析，但同站判断始终以入口 URL 为准。
+     */
+    private List<String> extractInternalLinks(String startUrl, String pageUrl, HttpFetchResult fetched) {
+        URI entry;
         URI base;
         try {
-            base = URI.create(baseUrl);
+            entry = URI.create(startUrl);
+            base = URI.create(pageUrl);
         } catch (Exception e) {
             return Collections.emptyList();
         }
-        String host = StrUtil.blankToDefault(base.getHost(), "").toLowerCase(Locale.ROOT);
-        if (StrUtil.isBlank(host)) {
+        String entryOrigin = pageOrigin(entry);
+        if (StrUtil.isBlank(entryOrigin)) {
             return Collections.emptyList();
         }
 
@@ -615,7 +737,7 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
                 URI resolved = base.resolve(href);
                 String scheme = StrUtil.blankToDefault(resolved.getScheme(), "").toLowerCase(Locale.ROOT);
                 if (!"http".equals(scheme) && !"https".equals(scheme)) continue;
-                if (!host.equals(StrUtil.blankToDefault(resolved.getHost(), "").toLowerCase(Locale.ROOT))) continue;
+                if (!entryOrigin.equals(pageOrigin(resolved))) continue;
                 String path = StrUtil.blankToDefault(resolved.getPath(), "").toLowerCase(Locale.ROOT);
                 if (hasNonPageSuffix(path)) continue;
                 links.add(resolved.toString());
@@ -624,6 +746,16 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
             }
         }
         return links;
+    }
+
+    /** 页面来源标识：scheme://host:port，端口缺省时按协议默认端口归一 */
+    private String pageOrigin(URI uri) {
+        String host = StrUtil.blankToDefault(uri.getHost(), "").toLowerCase(Locale.ROOT);
+        if (StrUtil.isBlank(host)) return "";
+        String scheme = StrUtil.blankToDefault(uri.getScheme(), "http").toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        if (port <= 0) port = "https".equals(scheme) ? 443 : 80;
+        return scheme + "://" + host + ":" + port;
     }
 
     private boolean hasNonPageSuffix(String path) {

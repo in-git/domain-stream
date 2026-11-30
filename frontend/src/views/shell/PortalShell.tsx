@@ -378,6 +378,7 @@ export function PortalShell({
                 isMobileViewport &&
                 activeSectionKey === 'videos' &&
                 videoViewMode === 'feed' &&
+                videos.length > 0 &&
                 !videoChromeVisible
               }
               mobileChromeVisible={videoChromeVisible}

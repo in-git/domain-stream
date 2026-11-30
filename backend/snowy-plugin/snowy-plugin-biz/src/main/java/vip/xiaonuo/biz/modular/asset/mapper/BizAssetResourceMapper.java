@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import vip.xiaonuo.biz.modular.asset.entity.BizAssetResource;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * 远端素材资源 Mapper
  *
@@ -34,4 +37,20 @@ public interface BizAssetResourceMapper extends BaseMapper<BizAssetResource> {
      */
     @Update("UPDATE `biz_asset_resource` SET `DELETE_FLAG` = 'NOT_DELETE' WHERE `ID` = #{id}")
     int restoreById(@Param("id") String id);
+
+    /**
+     * 按资源类型统计数量（仅统计网址采集且未删除的记录）
+     */
+    @Select("SELECT `TYPE` AS type, COUNT(*) AS count FROM `biz_asset_resource` "
+            + "WHERE `DELETE_FLAG` = 'NOT_DELETE' AND `STATUS` = 'ACTIVE' AND `SOURCE` = 'URL' "
+            + "GROUP BY `TYPE`")
+    List<Map<String, Object>> countGroupByType();
+
+    /**
+     * 统计已加入素材中心的数量
+     */
+    @Select("SELECT COUNT(*) FROM `biz_asset_resource` "
+            + "WHERE `DELETE_FLAG` = 'NOT_DELETE' AND `STATUS` = 'ACTIVE' AND `SOURCE` = 'URL' "
+            + "AND `IN_MATERIAL` = 'YES'")
+    long countAdded();
 }
