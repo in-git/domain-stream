@@ -5,6 +5,7 @@ import type { ArticleItem } from '../../types/content';
 import { SWIFTUI_BOUNCY, SWIFTUI_SMOOTH } from '../../lib/motion';
 import { EmptyState } from '../../components/PortalStates';
 import { ContentSection } from '../../components/ContentSection';
+import { CategoryBar } from '../../components/CategoryBar';
 import { TimeSortButton, sortByTime, type TimeSortOrder } from '../../components/TimeSortButton';
 import { ResilientImage } from '../../components/ResilientImage';
 import { ArticleReader } from '../../components/ArticleReader';
@@ -107,40 +108,16 @@ export function ArticlesView({
 
   return (
     <ContentSection aria-label="文章列表">
-      {/* 顶部分类：PC 端间距按断点递进 6/8/12/16px，移动端保持原刻度 */}
-      <div className="sticky top-14 z-10 border-b border-app-border bg-app-filter/95 px-2 backdrop-blur-xl">
-        <div className="flex items-center gap-2 py-2">
-          <div
-            role="tablist"
-            aria-label="文章分类"
-            className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {(['全部', ...filterCategories] as ArticleCategory[]).map((item) => {
-              const active = category === item;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setCategory(item);
-                    if (item === '全部') onRefresh?.();
-                  }}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition-colors ${
-                    active
-                      ? 'bg-app-primary font-medium text-white dark:bg-app-card dark:text-app-text'
-                      : 'bg-black/[0.04] text-app-muted hover:bg-black/[0.07] dark:bg-white/[0.08] dark:text-app-muted'
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </div>
-          <TimeSortButton order={sortOrder} onChange={setSortOrder} className="hidden md:flex" />
-        </div>
-      </div>
+      <CategoryBar
+        categories={filterCategories}
+        value={category}
+        label="文章分类"
+        onChange={(item) => {
+          setCategory(item);
+          if (item === '全部') onRefresh?.();
+        }}
+        actions={<TimeSortButton order={sortOrder} onChange={setSortOrder} className="hidden md:flex" />}
+      />
 
       {/* Banner: 仅移动端显示，PC 端所有文章都用普通卡片 */}
       {bannerArticle && (

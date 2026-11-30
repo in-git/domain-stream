@@ -8,7 +8,14 @@ import {
 import { motion } from 'motion/react';
 import splashSvgRaw from '../assets/splash-icon.svg?raw';
 import { APPLE_EASE, SWIFTUI_SMOOTH } from '../lib/motion';
-import { publicFileUrl, useSystemInfo, useSystemInfoLoaded, useSystemInfoSettled } from '../lib/systemInfo';
+import {
+  publicFileUrl,
+  publicImageSrcSet,
+  publicThumbnailUrl,
+  useSystemInfo,
+  useSystemInfoLoaded,
+  useSystemInfoSettled,
+} from '../lib/systemInfo';
 import {
   parseSplashCanvas,
   resolveSplashMode,
@@ -162,6 +169,41 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   const imageUrl =
     !videoUrl && legacyMode === 'cover' ? (portrait ? portraitImage : landscapeImage) : '';
   const hasVisualMedia = Boolean(imageUrl || videoUrl);
+
+  // 本次开屏真正要显示的大图：画布背景优先，其次旧版整屏图
+  const primaryImageUrl = canvas?.backgroundImage
+    ? publicFileUrl(canvas.backgroundImage)
+    : imageUrl;
+  const canvasBackgroundUrl = canvas?.backgroundImage ? publicFileUrl(canvas.backgroundImage) : '';
+  const canvasBackgroundThumb = canvas?.backgroundImage
+    ? publicThumbnailUrl(canvas.backgroundImage)
+    : '';
+  const canvasBackgroundSrcSet = canvas?.backgroundImage
+    ? publicImageSrcSet(canvas.backgroundImage)
+    : undefined;
+  const legacyImageSrcSet = publicImageSrcSet(
+    portrait ? config.splashImagePortraitUrl || config.splashImageLandscapeUrl : config.splashImageLandscapeUrl
+  );
+  const [backgroundLoaded, setBackgroundLoaded] = useState(false);
+
+  // 提前发起大图请求，不等 React 渲染完 <img> 才开始下载
+  useEffect(() => {
+    if (!primaryImageUrl) return;
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'image';
+    link.href = primaryImageUrl;
+    const srcSet = canvasBackgroundSrcSet || legacyImageSrcSet;
+    if (srcSet) link.setAttribute('imagesrcset', srcSet);
+    document.head.appendChild(link);
+    return () => {
+      link.remove();
+    };
+  }, [primaryImageUrl]);
+
+  useEffect(() => {
+    setBackgroundLoaded(false);
+  }, [primaryImageUrl]);
   // 与 CMS 拖拽预览共用同一套百分比坐标，横屏取第 0 项、竖屏取第 1 项
   const orientationIndex = portrait ? 1 : 0;
   const titlePos = readPosition(
@@ -360,8 +402,10 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       ) : imageUrl ? (
         <img
           src={imageUrl}
+          srcSet={legacyImageSrcSet}
           alt=""
           aria-hidden="true"
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover"
         />
       ) : null}
@@ -424,14 +468,41 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             </div>
           ) : canvas.backgroundImage ? (
             <div className="absolute inset-0 overflow-hidden">
+              {canvasBackgroundThumb && canvasBackgroundThumb !== canvasBackgroundUrl && (
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{ filter: 'blur(18px)', transform: 'scale(1.06)' }}
+                  aria-hidden="true"
+                >
+                  <img
+                    src={canvasBackgroundThumb}
+                    alt=""
+                    onError={(event) => {
+                      event.currentTarget.style.display = 'none';
+                    }}
+                    style={backgroundMediaStyle(
+                      canvas.backgroundMode,
+                      canvas.backgroundFilter
+                    )}
+                  />
+                </div>
+              )}
               <img
-                src={publicFileUrl(canvas.backgroundImage)}
+                src={canvasBackgroundUrl}
+                srcSet={canvasBackgroundSrcSet}
                 alt=""
                 aria-hidden="true"
-                style={backgroundMediaStyle(
-                  canvas.backgroundMode,
-                  canvas.backgroundFilter
-                )}
+                decoding="async"
+                onLoad={() => setBackgroundLoaded(true)}
+                onError={() => setBackgroundLoaded(true)}
+                style={{
+                  ...backgroundMediaStyle(
+                    canvas.backgroundMode,
+                    canvas.backgroundFilter
+                  ),
+                  opacity: backgroundLoaded ? 1 : 0,
+                  transition: 'opacity 260ms ease',
+                }}
               />
             </div>
           ) : null}
@@ -616,11 +687,14 @@ function CanvasNode({ node, canvas }: CanvasNodeProps) {
   }
 
   if (node.type === 'image') {
+    const srcSet = publicImageSrcSet(node.url);
     return (
       <img
         src={publicFileUrl(node.url)}
+        srcSet={srcSet}
         alt=""
         aria-hidden="true"
+        decoding="async"
         style={{
           position: 'absolute',
           left,

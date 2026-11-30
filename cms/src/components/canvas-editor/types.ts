@@ -8,6 +8,8 @@
  * 调用方只需要提供 { width, height, background, nodes } 即可渲染，
  * 存库格式、多套尺寸（如 PC / 移动端）由调用方自己组织。
  */
+import { previewFileUrl } from '../../lib/snowy.ts';
+
 export type CanvasNodeType = 'text' | 'image' | 'rect' | 'ellipse' | 'svg' | 'html';
 /**
  * 图片 / 背景素材的填充方式。
@@ -308,19 +310,9 @@ export interface CanvasDoc extends CanvasSize {
   nodes: CanvasNode[];
 }
 
-/** 配置里存纯后端路径，展示时补回 /snowy 代理前缀 */
+/** 配置里存纯后端路径，展示时补上当前 SNOWY_BASE */
 export function previewUrl(raw: string): string {
-  const value = (raw || '').trim();
-  if (!value) return '';
-  if (
-    value.startsWith('/snowy') ||
-    value.startsWith('http') ||
-    value.startsWith('blob:') ||
-    value.startsWith('data:')
-  ) {
-    return value;
-  }
-  return `/snowy${value}`;
+  return previewFileUrl(raw);
 }
 
 /** 节点标识：时间戳 + 随机串，避免同一时刻连续新增撞号 */

@@ -6,6 +6,7 @@ import { SWIFTUI_SMOOTH, SWIFTUI_SNAPPY } from '../../lib/motion';
 import { ResilientImage } from '../../components/ResilientImage';
 import { EmptyState } from '../../components/PortalStates';
 import { ContentSection } from '../../components/ContentSection';
+import { CategoryBar } from '../../components/CategoryBar';
 import { TimeSortButton, sortByTime, type TimeSortOrder } from '../../components/TimeSortButton';
 import NoteDetail from '../../components/NoteDetail';
 
@@ -286,11 +287,11 @@ export function GalleryView({
     setSaveToast(wasSaved ? '已取消收藏' : '已收藏');
   }
 
-  // 分类标签：全部 + 数据里出现的分类
-  const chips = useMemo(() => {
+  // 分类标签：除「全部」外的后台分类与数据分类
+  const categoryOptions = useMemo(() => {
     const fromData = photos.map((p) => p.album).filter(Boolean);
     const merged = Array.from(new Set([...(categories ?? []), ...fromData]));
-    return [ALL, ...merged.slice(0, 12)];
+    return merged.filter((item) => item !== ALL).slice(0, 12);
   }, [categories, photos]);
 
   const query = searchQuery.trim().toLowerCase();
@@ -312,37 +313,14 @@ export function GalleryView({
 
   return (
     <ContentSection aria-label="图文笔记">
-      {/* 顶部分类：PC 端间距按断点递进 6/8/12/16px，移动端保持原刻度 */}
-      <div className="sticky top-14 z-10 border-b border-app-border bg-app-filter/95 px-2 backdrop-blur-xl">
-        <div className="flex items-center gap-2 py-2">
-          <div
-            role="tablist"
-            aria-label="图文分类"
-            className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {chips.map((item) => {
-              const active = album === item;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  // 全部也走一次后端请求，等价于刷新当前板块
-                  onClick={() => onCategoryChange(item)}
-                  aria-pressed={active}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition-colors ${
-                    active
-                      ? 'bg-app-primary font-medium text-white dark:bg-app-card dark:text-app-text'
-                      : 'bg-black/[0.04] text-app-muted hover:bg-black/[0.07] dark:bg-white/[0.08] dark:text-app-muted'
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </div>
-          <TimeSortButton order={sortOrder} onChange={setSortOrder} className="hidden md:flex" />
-        </div>
-      </div>
+      <CategoryBar
+        categories={categoryOptions}
+        value={album}
+        label="图文分类"
+        // 全部也走一次后端请求，等价于刷新当前板块
+        onChange={onCategoryChange}
+        actions={<TimeSortButton order={sortOrder} onChange={setSortOrder} className="hidden md:flex" />}
+      />
 
       {/* 瀑布流：CSS columns，小红书同款自然错落 */}
       {list.length === 0 ? (

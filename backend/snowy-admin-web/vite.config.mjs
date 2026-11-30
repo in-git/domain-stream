@@ -63,6 +63,8 @@ export default defineConfig(({ command, mode }) => {
 			// 生产环境移除console
 			minify: 'terser',
 			terserOptions: {
+				// 限制并行 worker，避免多核容器里同时压缩多个大 chunk 导致 OOM
+				numWorkers: 1,
 				compress: {
 					drop_console: true,
 					drop_debugger: true,
@@ -70,7 +72,7 @@ export default defineConfig(({ command, mode }) => {
 				}
 			},
 			// 禁用 gzip 压缩大小报告，因为压缩大型文件可能会很慢
-			reportCompressedSize: true,
+			reportCompressedSize: false,
 			// CSS代码分割，设为false将所有CSS合并到一个文件
 			cssCodeSplit: true,
 			// 启用源码映射用于调试
@@ -119,7 +121,8 @@ export default defineConfig(({ command, mode }) => {
 					})
 				]
 			}),
-			visualizer()
+			// 仅在需要分析产物时启用，常规构建不再额外生成 stats.html
+			...(envConfig.VITE_BUILD_VISUALIZER === 'true' ? [visualizer()] : [])
 		],
 		css: {
 			preprocessorOptions: {

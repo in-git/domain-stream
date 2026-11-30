@@ -40,26 +40,21 @@ interface SettingsMobileSectionProps {
 
 type MobileDetailKey = SettingKey | 'likes' | 'favorites';
 
-const MOBILE_ACTIONS = [
+/** 移动端设置首页分组：常用内容与通用信息分开展示 */
+const MOBILE_GROUPS = [
   {
-    key: 'likes',
-    label: '喜欢',
-    Icon: Heart,
+    title: '内容',
+    items: [
+      { key: 'likes', label: '喜欢', description: '已喜欢的内容', Icon: Heart },
+      { key: 'favorites', label: '收藏', description: '已收藏的内容', Icon: Star },
+      { key: 'messages', label: '留言', description: '留言墙互动', Icon: MessageCircle },
+    ],
   },
   {
-    key: 'favorites',
-    label: '收藏',
-    Icon: Star,
-  },
-  {
-    key: 'about',
-    label: '关于',
-    Icon: Info,
-  },
-  {
-    key: 'messages',
-    label: '留言',
-    Icon: MessageCircle,
+    title: '通用',
+    items: [
+      { key: 'about', label: '关于', description: '客户端信息与联系方式', Icon: Info },
+    ],
   },
 ] as const;
 
@@ -127,10 +122,10 @@ export function SettingsMobileSection({
           />
         )}
         {detailKey === 'messages' && (
-          <div className="px-2 py-4">{messagesContent}</div>
+          <div className="p-2">{messagesContent}</div>
         )}
         {detailKey === 'about' && (
-          <div className="border-[0.5px] border-app-border bg-app-card dark:border-app-border dark:bg-app-card">
+          <div className="rounded-app border-[0.5px] border-app-border bg-app-card dark:bg-white/5">
             <SettingDetail
               itemKey={detailKey}
               profileContent={profileContent}
@@ -153,14 +148,16 @@ export function SettingsMobileSection({
   return (
     <>
       <PortalNav />
-      <section
-      ref={rootRef}
-      className="h-full w-full overflow-y-auto bg-app-card pb-10 dark:bg-[#08080A]"
-    >
-      <div className="space-y-3">
-        <div className="relative bg-[linear-gradient(120deg,var(--app-color-surface)_0%,var(--app-color-card)_45%,var(--app-color-surface)_100%)] px-8 pb-8 pt-8 dark:bg-white/5">
+      <section ref={rootRef} className="h-full w-full overflow-y-auto bg-app-bg pb-2">
+        <div className="space-y-2 p-2">
+          <header className="px-2 pt-2">
+            <h1 className="text-[19px] font-semibold tracking-[-0.01em] text-app-text">设置</h1>
+            <p className="mt-1 text-[12px] text-app-muted">管理账号、内容与客户端偏好</p>
+          </header>
+
           <button
             type="button"
+            aria-label={isLoggedIn ? '编辑个人资料' : '前往登录'}
             onClick={() => {
               if (isLoggedIn) {
                 onOpenEditProfile();
@@ -168,9 +165,9 @@ export function SettingsMobileSection({
                 profileSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }
             }}
-            className="flex w-full items-center gap-4 text-left"
+            className="flex w-full items-center gap-2 rounded-app border-[0.5px] border-app-border bg-app-card p-2 text-left transition-colors hover:bg-app-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary dark:bg-white/5 dark:hover:bg-white/10"
           >
-            <span className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#E5E5EA] dark:bg-app-surface">
+            <span className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-app-surface dark:bg-white/10">
               {isLoggedIn && profileAvatar ? (
                 <ResilientImage
                   src={profileAvatar}
@@ -181,54 +178,81 @@ export function SettingsMobileSection({
                 />
               ) : (
                 <span className="flex h-full w-full items-center justify-center text-app-muted dark:text-white">
-                  <UserRound className="h-7 w-7" />
+                  <UserRound className="h-6 w-6" />
                 </span>
               )}
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="truncate text-[19px] font-semibold text-app-text">
+                <span className="truncate text-[16px] font-semibold text-app-text">
                   {profileName || '用户'}
                 </span>
                 {profileHandle && (
-                  <span className="shrink-0 rounded border-[0.5px] border-app-border px-1.5 py-0.5 text-[10px] text-app-text dark:border-app-border dark:text-white">
+                  <span className="shrink-0 rounded-app bg-app-surface px-2 py-1 text-[10px] text-app-muted dark:bg-white/10 dark:text-white/60">
                     {profileHandle}
                   </span>
                 )}
               </span>
               <span className="mt-1 block truncate text-[12px] text-app-subtle">
-                {profileBio || '这个人很神秘，还没有填写简介'}
+                {profileBio || (isLoggedIn ? '这个人很神秘，还没有填写简介' : '点击登录以管理个人资料')}
               </span>
             </span>
-            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#C7C7CC]" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-app-subtle" />
           </button>
-        </div>
 
-        <div className="grid grid-cols-4 gap-3">
-          {MOBILE_ACTIONS.map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                if (key === 'likes' || key === 'favorites') onOpenFavorites();
-                if (key === 'messages') onOpenMessages();
-                setDetailKey(key);
-              }}
-              className="flex flex-col items-center gap-2 py-2"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/[0.06] text-app-text dark:bg-white/10 dark:text-white">
-                <Icon className="h-[20px] w-[20px]" strokeWidth={1.8} />
-              </span>
-              <span className="text-[12px] text-[#3A3A3C] dark:text-white/80">{label}</span>
-            </button>
+          {MOBILE_GROUPS.map((group) => (
+            <section key={group.title} aria-label={group.title}>
+              <h2 className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-app-subtle">
+                {group.title}
+              </h2>
+              <div className="divide-y divide-app-border overflow-hidden rounded-app border-[0.5px] border-app-border bg-app-card dark:divide-app-border dark:bg-white/5">
+                {group.items.map(({ key, label, description, Icon }) => {
+                  const count =
+                    key === 'likes'
+                      ? likedIds.length
+                      : key === 'favorites'
+                        ? savedIds.length
+                        : null;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        if (key === 'likes' || key === 'favorites') onOpenFavorites();
+                        if (key === 'messages') onOpenMessages();
+                        setDetailKey(key);
+                      }}
+                      className="flex w-full items-center gap-2 p-2 text-left transition-colors hover:bg-app-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary active:bg-app-surface dark:hover:bg-white/10"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-app bg-app-surface text-app-text dark:bg-white/10 dark:text-white">
+                        <Icon className="h-4 w-4" strokeWidth={1.8} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium text-app-text">{label}</span>
+                        <span className="mt-1 block truncate text-[11px] text-app-subtle">
+                          {description}
+                        </span>
+                      </span>
+                      {count !== null && (
+                        <span className="shrink-0 rounded-full bg-app-surface px-2 py-1 text-[10px] font-medium tabular-nums text-app-muted dark:bg-white/10">
+                          {count}
+                        </span>
+                      )}
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-app-subtle" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           ))}
-        </div>
 
-        <div ref={profileSectionRef} className="scroll-mt-4">
-          {profileContent}
+          <section ref={profileSectionRef} className="scroll-mt-2 space-y-2" aria-label="账号与通用">
+            <h2 className="px-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-app-subtle">
+              账号与通用
+            </h2>
+            {profileContent}
+          </section>
         </div>
-
-      </div>
       </section>
     </>
   );

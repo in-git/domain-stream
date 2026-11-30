@@ -4,11 +4,19 @@
  * 后端：vip.xiaonuo.dev.modular.file（DevFileController）
  * 路由：/dev/file/*（GET page / detail / authDownload，
  *       POST delete；上传走 /dev/file/uploadLocalReturnUrl）
- * 前端统一经 /snowy 代理访问，与登录态 token 保持一致。
+ * 前端统一经 SNOWY_BASE 前缀访问（默认 /snowy 代理，可由环境变量覆盖），与登录态 token 保持一致。
  *
  * 素材按 CATEGORY 分类（IMAGE/VIDEO/AUDIO/DOC/OTHER），由后端按后缀推断落库。
  */
-import { snowyFetch, snowyRequest, snowyUpload } from './snowy.ts';
+import {
+  SNOWY_BASE,
+  normalizeFileUrl,
+  snowyFetch,
+  snowyRequest,
+  snowyUpload,
+} from './snowy.ts';
+
+export { normalizeFileUrl };
 
 const BASE = '/dev/file';
 
@@ -115,24 +123,6 @@ function qs(params: Record<string, unknown> = {}): string {
 }
 
 /** 把小诺返回的 URL 规范化为走 cms 代理的相对地址（去 /api 前缀，挂到 /snowy） */
-/** 把后端存储路径补上 /snowy 代理前缀（cms 页面里的 <img>/<video> 都要用它才能命中后端） */
-export function normalizeFileUrl(raw?: string): string {
-  if (!raw) return '';
-  try {
-    const u = new URL(raw, window.location.origin);
-    // 远端素材（Iconify/Bing/Picsum 等）直接走原地址，不套本机 /snowy 代理
-    if (u.origin !== window.location.origin && /^https?:$/.test(u.protocol) && !u.pathname.startsWith('/api/')) {
-      return raw;
-    }
-    // 已带 /snowy 前缀的地址（如视频模块历史存储的封面 / 视频地址）原样返回，避免叠加成 /snowy/snowy
-    if (u.pathname.startsWith('/snowy/')) return raw;
-    const path = u.pathname.replace(/^\/api/, '');
-    return `/snowy${path}${u.search}`;
-  } catch {
-    return raw;
-  }
-}
-
 /**
  * 公开文件（downloadPath 带 sign 签名）可转成流式播放地址，
  * 后端 /public/file/stream 支持 HTTP Range，视频音频可直接拖动进度。
@@ -160,7 +150,7 @@ export function toPlayableVideoUrl(raw?: string): string {
     const id = u.searchParams.get('id');
     const sign = u.searchParams.get('sign');
     if (!id || !sign) return raw;
-    return `/snowy/public/file/stream?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
+    return `${SNOWY_BASE}/public/file/stream?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
   } catch {
     return raw;
   }

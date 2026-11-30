@@ -13,6 +13,9 @@ import axios, {
   AxiosResponse,
   InternalAxiosRequestConfig,
 } from 'axios';
+import { API_BASE_URL } from '../lib/api';
+
+export { API_BASE_URL };
 
 /** 统一响应体结构 */
 export interface ApiResponse<T = unknown> {
@@ -57,21 +60,14 @@ const UNAUTHORIZED_CODES = [401, 1011007, 1011008];
  * 新增业务接口请在此登记，应用层不要自己拼地址。
  */
 export const API_ENDPOINTS = {
-  aiChat: '/api/public/ai/chat',
+  aiChat: '/public/ai/chat',
   /** C 端视频分页列表（免登录公开读，后端路径 /public/video/page） */
-  videoPage: '/api/public/video/page',
+  videoPage: '/public/video/page',
   /** C 端视频详情（免登录公开读，后端路径 /public/video/detail） */
-  videoDetail: '/api/public/video/detail',
+  videoDetail: '/public/video/detail',
   /** C 端视频点击量自增（免登录公开写计数，后端路径 /public/video/click） */
-  videoClick: '/api/public/video/click',
+  videoClick: '/public/video/click',
 } as const;
-
-/**
- * 接口 base 前缀。
- * 前端不直连后端（避免跨域并隐藏后端地址），所有请求经同源转发：
- * dev 由 vite proxy 处理 /api，生产由网关处理，故此处恒为 '/api'。
- */
-export const API_BASE_URL = '/api';
 
 /** 相对路径 → 可访问的完整地址（对接文档要求：媒体地址需拼 base 后使用） */
 export function getApiBaseUrl(): string {
@@ -99,7 +95,7 @@ const TOKEN_KEY = 'CLIENT_TOKEN';
 function createRequest(options: RequestConfig = {}) {
   const {
 
-    baseURL = '',
+    baseURL = API_BASE_URL,
     getToken = () => localStorage.getItem(TOKEN_KEY),
     onUnauthorized = (code) => {
       // 本项目无登录页路由，整页跳转 /login 会造成重定向死循环；

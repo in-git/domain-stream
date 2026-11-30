@@ -2,7 +2,7 @@
  * 开屏画布 —— 文档模型
  * ------------------------------------------------------------------
  * 画布本身来自通用组件 `components/canvas-editor`，这里只负责开屏特有的部分：
- *   - PC（1440×900）/ 移动端（390×844）两块独立画布的组织与序列化；
+ *   - PC / 移动两块独立画布的组织与序列化（尺寸保存在画布文档中）；
  *   - 库存 JSON 的容错解析、旧配置（标题位置、横竖屏图片）迁移。
  *
  * 存库结构（splashCanvas 配置项，整体是一个 JSON 字符串）：
@@ -48,10 +48,25 @@ export interface SplashCanvasDoc {
 }
 
 export const SPLASH_CANVAS_BACKGROUND = '#000000';
+/** 旧配置兜底尺寸；新配置以画布 JSON 里保存的 width / height 为准 */
 export const SPLASH_CANVAS_SIZES: Record<SplashOrientation, { width: number; height: number }> = {
   pc: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
 };
+
+/** 读取画布尺寸：非法值回退到旧版固定尺寸 */
+function readCanvasSize(
+  width: unknown,
+  height: unknown,
+  fallback: { width: number; height: number }
+): { width: number; height: number } {
+  const w = Number(width);
+  const h = Number(height);
+  if (Number.isFinite(w) && Number.isFinite(h) && w >= 1 && h >= 1 && w <= 10000 && h <= 10000) {
+    return { width: Math.round(w), height: Math.round(h) };
+  }
+  return fallback;
+}
 
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const MAX_TEXT_LENGTH = 200;
@@ -122,7 +137,7 @@ function normalizeOrientation(
   doc: SplashOrientationDoc,
   orientation: SplashOrientation
 ): SplashOrientationDoc {
-  const size = SPLASH_CANVAS_SIZES[orientation];
+  const size = readCanvasSize(doc.width, doc.height, SPLASH_CANVAS_SIZES[orientation]);
   const video = (doc.backgroundVideo || '').trim();
   return {
     width: size.width,
@@ -414,7 +429,15 @@ function parseOrientation(
   raw: unknown,
   orientation: SplashOrientation
 ): SplashOrientationDoc {
-  const size = SPLASH_CANVAS_SIZES[orientation];
+  const fallback = SPLASH_CANVAS_SIZES[orientation];
+  const size =
+    raw && typeof raw === 'object'
+      ? readCanvasSize(
+          (raw as Record<string, unknown>).width,
+          (raw as Record<string, unknown>).height,
+          fallback
+        )
+      : fallback;
   const base: SplashOrientationDoc = {
     width: size.width,
     height: size.height,

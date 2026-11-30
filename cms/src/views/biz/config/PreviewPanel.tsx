@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, FileJson, Globe2 } from 'lucide-react';
 import icpIcon from '../../../assets/icp-icon.svg';
 import policeIcon from '../../../assets/police-icon.svg';
+import { previewFileUrl } from '../../../lib/snowy.ts';
 import { draftToJson, parseContactLinks, parseNavItems } from './schema';
 
 interface PreviewPanelProps {
@@ -16,10 +17,9 @@ interface PreviewPanelProps {
   className?: string;
 }
 
-/** 配置里存的是纯后端路径，CMS 预览时补回 /snowy 代理前缀 */
+/** 配置里存的是纯后端路径，CMS 预览时补上当前 SNOWY_BASE */
 function previewUrl(raw: string): string {
-  if (!raw || raw.startsWith('/snowy') || raw.startsWith('http')) return raw;
-  return `/snowy${raw}`;
+  return previewFileUrl(raw);
 }
 
 export function PreviewPanel({ values, className }: PreviewPanelProps) {

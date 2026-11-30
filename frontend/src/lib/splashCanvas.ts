@@ -405,7 +405,23 @@ function parseNode(
 }
 
 function parseOrientation(raw: unknown, key: 'pc' | 'mobile'): SplashOrientationDoc {
-  const size = SIZES[key];
+  const fallback = SIZES[key];
+  let size = fallback;
+  if (raw && typeof raw === 'object') {
+    const row = raw as Record<string, unknown>;
+    const width = Number(row.width);
+    const height = Number(row.height);
+    if (
+      Number.isFinite(width) &&
+      Number.isFinite(height) &&
+      width >= 1 &&
+      height >= 1 &&
+      width <= 10000 &&
+      height <= 10000
+    ) {
+      size = { width: Math.round(width), height: Math.round(height) };
+    }
+  }
   const doc: SplashOrientationDoc = {
     width: size.width,
     height: size.height,

@@ -32,6 +32,7 @@ import {
   RefreshCw,
   Search,
   Upload,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import {
@@ -48,6 +49,8 @@ import {
 import { categoryApi, type BizCategory } from '../lib/category.ts';
 import { FileCard } from './FileCard.tsx';
 import { UploadDialog, type UploadSubmitPayload } from './UploadDialog.tsx';
+import { showToast } from './AppToast.tsx';
+import { convertToWebp } from '../lib/api.ts';
 
 type Library = 'ALL' | 'USER' | 'MATERIAL';
 /** 预设类型 / MIME 类型 / 扩展名（如 .png）均可作为 accept 项 */
@@ -176,10 +179,14 @@ export function FilePicker({
   const [loading, setLoading] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([]);
+  /** 拖拽进入一律按素材上传；按钮在用户文件/全部文件页签仍走用户文件库 */
+  const [uploadTarget, setUploadTarget] = useState<'USER' | 'MATERIAL'>('MATERIAL');
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
   /** 已加载过的文件，翻页后仍能确认之前选中的文件 */
   const fileCache = useRef<Map<string, DevFile>>(new Map());
+  const dragDepthRef = useRef(0);
 
   /** accept 限定单一类型时直接走后端分类过滤，前端不再显示冲突的类型筛选 */
   const lockedCategory = acceptCategory(accept);
@@ -277,18 +284,32 @@ export function FilePicker({
     onClose();
   }
 
-  /** 素材库上传需要选分类，用户文件/全部文件走用户库、不选分类 */
-  const uploadToMaterial = library === 'MATERIAL';
+  /** 打开上传弹窗；拖入的文件默认按素材上传并强制选分类 */
+  function openUploadDialog(
+    fileList?: FileList | File[],
+    target: 'USER' | 'MATERIAL' = 'MATERIAL'
+  ) {
+    if (fileList?.length) setPendingUploadFiles(Array.from(fileList));
+    setUploadTarget(target);
+    setUploadOpen(true);
+  }
+
+  const uploadToMaterial = uploadTarget === 'MATERIAL';
 
   async function handleUploadSubmit(
-    { files: pickedFiles, categoryCode }: UploadSubmitPayload,
+    { files: pickedFiles, categoryCode, compress }: UploadSubmitPayload,
     onProgress: (percent: number) => void
   ): Promise<File[]> {
     const failed: File[] = [];
     const urls: string[] = [];
     for (let i = 0; i < pickedFiles.length; i++) {
       try {
-        const target = beforeUpload ? await beforeUpload(pickedFiles[i]) : pickedFiles[i];
+        // 压缩开关是唯一入口：关闭时连调用方传入的 beforeUpload 也不执行
+        let target = pickedFiles[i];
+        if (compress) {
+          target = await convertToWebp(target);
+          if (beforeUpload) target = await beforeUpload(target);
+        }
         const percent = (value: number) =>
           onProgress(Math.round(((i + value / 100) / pickedFiles.length) * 100));
         const { url } = uploadToMaterial
@@ -300,7 +321,12 @@ export function FilePicker({
       }
     }
     if (urls.length) {
-      // 新文件是最新的，回到第一页展示并刷新
+      // 新文件是最新的，回到第一页展示并刷新；素材上传后切到素材库，避免看不到新文件
+      if (uploadToMaterial) {
+        setLibrary('MATERIAL');
+        setCategory('');
+        setCategoryCode('');
+      }
       setPage(1);
       setReloadToken((value) => value + 1);
       const bizType: 'USER' | 'MATERIAL' = uploadToMaterial ? 'MATERIAL' : 'USER';
@@ -311,6 +337,10 @@ export function FilePicker({
         const ids = uploaded.map((file) => file.id);
         setSelected((prev) => (multiple ? Array.from(new Set([...prev, ...ids])) : [ids[0]]));
       }
+      showToast(
+        uploadToMaterial ? `已上传 ${urls.length} 个素材` : `已上传 ${urls.length} 个文件`,
+        'success'
+      );
     }
     return failed;
   }
@@ -318,7 +348,47 @@ export function FilePicker({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[100010] flex items-center justify-center bg-black/50 px-4 py-4">
+    <div
+      className="fixed inset-0 z-[100010] flex items-center justify-center bg-black/50 px-4 py-4"
+      onDragEnter={(event) => {
+        if (uploadOpen) return;
+        const hasFiles = Array.from(event.dataTransfer.types || []).includes('Files');
+        if (!hasFiles) return;
+        event.preventDefault();
+        dragDepthRef.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (uploadOpen) return;
+        const hasFiles = Array.from(event.dataTransfer.types || []).includes('Files');
+        if (hasFiles) event.preventDefault();
+      }}
+      onDragLeave={() => {
+        if (uploadOpen) return;
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (uploadOpen) return;
+        event.preventDefault();
+        dragDepthRef.current = 0;
+        setDragging(false);
+        if (event.dataTransfer.files?.length) {
+          openUploadDialog(event.dataTransfer.files, 'MATERIAL');
+        }
+      }}
+    >
+      {dragging && !uploadOpen && (
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[#0071E3]/8 backdrop-blur-[1px]">
+          <div className="flex flex-col items-center gap-2 rounded-2xl bg-white/95 px-7 py-6 shadow-[0_20px_60px_rgba(0,0,0,0.18)] ring-1 ring-[#0071E3]/20">
+            <UploadCloud className="w-8 h-8 text-[#0071E3]" strokeWidth={1.6} />
+            <span className="text-[14px] font-medium text-[#1D1D1F]">
+              松开鼠标，选择分类后上传素材
+            </span>
+            <span className="text-[11px] text-[#86868B]">支持图片、视频、音频与文档</span>
+          </div>
+        </div>
+      )}
       <div className="w-full max-w-[min(1440px,96vw)] h-[min(94vh,1000px)] flex flex-col bg-white rounded-2xl shadow-[0_40px_120px_rgba(0,0,0,0.45)] border border-[#E5E5EA] overflow-hidden">
         {/* 头部 */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E5EA]">
@@ -399,12 +469,11 @@ export function FilePicker({
                   const picked = Array.from(event.target.files || []);
                   event.target.value = '';
                   if (!picked.length) return;
-                  setPendingUploadFiles(picked);
-                  setUploadOpen(true);
+                  openUploadDialog(picked, library === 'MATERIAL' ? 'MATERIAL' : 'USER');
                 }}
               />
               <Upload className="w-3.5 h-3.5" />
-              上传新文件
+              {library === 'MATERIAL' ? '上传素材' : '上传新文件'}
             </label>
           )}
         </div>

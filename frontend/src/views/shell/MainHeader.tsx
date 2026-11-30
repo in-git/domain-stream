@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { LayoutGrid, Moon, Rows3, Search, Sun, X } from 'lucide-react';
 import { SWIFTUI_SMOOTH } from '../../lib/motion';
 import { AccountMenu, type AccountMenuProps } from '../../components/AccountMenu';
+import { CategoryBar } from '../../components/CategoryBar';
 import { Tooltip } from '../../components/Tooltip';
 import { useSystemInfo } from '../../lib/systemInfo';
 
@@ -70,12 +71,12 @@ export function MainHeader({
     : solidBlack
       ? 'sticky top-0 z-30 border-b border-white/10 bg-black/55 backdrop-blur-xl'
       : overlay
-        ? 'fixed inset-x-0 top-0 z-30 bg-black/55 backdrop-blur-xl md:sticky md:z-20 md:border-b md:border-app-border dark:md:border-white/[0.08] md:bg-app-surface/85 dark:md:bg-[#0A0A0C]/85 md:backdrop-blur-xl'
-        : 'sticky top-0 z-20 border-b border-app-border bg-app-header/90 backdrop-blur-xl';
+        ? 'fixed inset-x-0 top-0 z-30 bg-black/55 backdrop-blur-xl md:sticky md:z-20 md:border-b md:border-app-border md:bg-app-header/85 md:backdrop-blur-xl dark:md:bg-app-card/85'
+        : 'sticky top-0 z-20 border-b border-app-border bg-app-header/85 backdrop-blur-xl';
 
   const iconClass = pcImmersive || solidBlack || overlay
     ? 'text-white hover:bg-white/15'
-    : 'text-app-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08]';
+    : 'text-app-text hover:bg-app-surface dark:text-white/80 dark:hover:bg-white/10';
 
   return (
     <motion.header
@@ -83,7 +84,7 @@ export function MainHeader({
       animate={chromeAnimated ? { y: 0, opacity: 1 } : undefined}
       exit={chromeAnimated ? { y: -20, opacity: 0 } : undefined}
       transition={SWIFTUI_SMOOTH}
-      className={`h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 transition-colors duration-300 ease-out ${shellClass}`}
+      className={`flex h-14 items-center justify-between gap-2 px-2 transition-colors duration-300 ease-out ${shellClass}`}
     >
       {/* Left: 移动端品牌 / PC 沉浸模式分类条（与搜索框同排） */}
       <div className="flex items-center gap-2 min-w-0">
@@ -95,29 +96,15 @@ export function MainHeader({
           {title}
         </span>
         {pcImmersive && (
-          <div className="hidden md:flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div role="tablist" aria-label="视频分类" className="flex items-center gap-1">
-              {(['全部', ...feedCategories] as const).map((item) => {
-                const active = feedCategory === item;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => onFeedCategoryChange?.(item)}
-                    className={`shrink-0 rounded-app px-3 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-app-card text-app-text'
-                        : 'text-white/75 hover:bg-white/15 hover:text-white'
-                    }`}
-                  >
-                    {item}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <CategoryBar
+            bare
+            overlay
+            categories={feedCategories}
+            value={feedCategory}
+            label="视频分类"
+            onChange={(item) => onFeedCategoryChange?.(item)}
+            className="hidden min-w-0 md:block"
+          />
         )}
       </div>
 
@@ -137,10 +124,10 @@ export function MainHeader({
             }}
             placeholder="搜索视频、文章、作品或留言"
             aria-label="搜索内容"
-            className={`w-full h-9 pl-9 pr-[4.5rem] rounded-full border focus:border-app-primary/40 focus:outline-none transition-colors text-xs sm:text-sm ${
+            className={`h-9 w-full rounded-app border pl-9 pr-[4.5rem] text-[12px] transition-colors focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary sm:text-[13px] ${
               pcImmersive
-                ? 'border-white/15 bg-white/15 backdrop-blur-md text-white placeholder:text-white/60 focus:bg-white/25'
-                : 'border-app-border bg-app-filter dark:border-white/10 text-app-text placeholder:text-app-muted'
+                ? 'border-white/15 bg-white/15 text-white backdrop-blur-md placeholder:text-white/60 focus:bg-white/25'
+                : 'border-app-border bg-app-filter text-app-text placeholder:text-app-muted'
             }`}
           />
           {draft && (
@@ -148,7 +135,7 @@ export function MainHeader({
               type="button"
               onClick={clearSearch}
               aria-label="清空搜索"
-              className="absolute right-10 w-5 h-5 rounded-full flex items-center justify-center text-app-muted hover:text-app-text dark:hover:text-white"
+              className="absolute right-10 flex h-5 w-5 items-center justify-center rounded-app text-app-muted transition-colors hover:text-app-text dark:hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -158,7 +145,7 @@ export function MainHeader({
             onClick={submitSearch}
             aria-label="搜索"
             title="搜索"
-            className="absolute right-1.5 w-7 h-7 rounded-full bg-app-primary hover:bg-app-primary text-white flex items-center justify-center transition-colors"
+            className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-app bg-app-primary text-app-primary-fg transition-opacity hover:opacity-90"
           >
             <Search className="w-3.5 h-3.5" />
           </button>
@@ -189,7 +176,7 @@ export function MainHeader({
             whileTap={{ scale: 0.92 }}
             onClick={onToggleViewMode}
             aria-label={viewMode === 'feed' ? '切换到网格视图' : '切换到刷看视图'}
-            className={`md:hidden w-9 h-9 flex items-center justify-center rounded-full transition-colors ${iconClass}`}
+            className={`flex h-9 w-9 items-center justify-center rounded-app transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary md:hidden ${iconClass}`}
           >
             {viewMode === 'feed' ? (
               <Rows3 className="w-4 h-4" />
@@ -204,7 +191,7 @@ export function MainHeader({
             whileTap={{ scale: 0.92 }}
             onClick={onOpenSearch}
             aria-label="搜索"
-            className={`md:hidden w-9 h-9 flex items-center justify-center rounded-full transition-colors ${iconClass}`}
+            className={`flex h-9 w-9 items-center justify-center rounded-app transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary md:hidden ${iconClass}`}
           >
             <Search className="w-4 h-4" />
           </motion.button>
@@ -215,7 +202,7 @@ export function MainHeader({
             whileTap={{ scale: 0.92 }}
             onClick={onToggleTheme}
             aria-label={isDark ? '切换至浅色外观' : '切换至深色外观'}
-            className={`hidden md:flex w-9 h-9 items-center justify-center rounded-full transition-colors ${iconClass}`}
+            className={`hidden h-9 w-9 items-center justify-center rounded-app transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary md:flex ${iconClass}`}
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </motion.button>

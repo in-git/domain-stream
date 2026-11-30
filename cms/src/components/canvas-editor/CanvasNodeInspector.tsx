@@ -536,11 +536,18 @@ export function CanvasNodeInspector({
 
       {!node ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-          <div className="flex items-center gap-2">
-            <div className="flex-1 rounded-lg bg-[#F5F5F7] px-3 py-2 text-[11px] tabular-nums text-[#6E6E73]">
+          <div className="flex flex-col gap-2">
+            <div className="rounded-lg bg-[#F5F5F7] px-3 py-2 text-[11px] tabular-nums text-[#6E6E73]">
               画布 {canvasWidth} × {canvasHeight}
             </div>
-            <IconButton icon={Maximize2} label="适配画布" onClick={() => onFitView?.()} className="h-[34px] w-[34px]" />
+            <button
+              type="button"
+              onClick={() => onFitView?.()}
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E5EA] bg-white text-[11px] text-[#6E6E73] transition-colors hover:border-[#0071E3] hover:text-[#0071E3]"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              适配画布
+            </button>
           </div>
 
           <div>

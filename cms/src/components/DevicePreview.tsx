@@ -7,7 +7,15 @@
  *
  * 用法：把要预览的页面放进 <DevicePreview>，用 <ScreenPresetPicker> 换屏幕。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { RectangleHorizontal, RectangleVertical } from 'lucide-react';
 import { Header, ListBox, Select } from '@heroui/react';
 import { DeviceFrame } from '@devicekit/frame/react';
@@ -213,6 +221,8 @@ export interface ScreenPresetPickerProps {
   onOpenChange?: (open: boolean) => void;
   /** 可选屏幕列表，默认全部；传入后只展示这些预设 */
   presets?: ScreenPreset[];
+  /** 浮层被更高层级容器盖住时，可从外部覆盖 popover 样式 */
+  popoverStyle?: CSSProperties;
   className?: string;
 }
 
@@ -224,6 +234,7 @@ export function ScreenPresetPicker({
   onOrientationChange,
   onOpenChange,
   presets = SCREEN_PRESETS,
+  popoverStyle,
   className,
 }: ScreenPresetPickerProps) {
   const groups = useMemo(() => {
@@ -245,7 +256,7 @@ export function ScreenPresetPicker({
           selectedKey={value.id}
           onOpenChange={onOpenChange}
           onSelectionChange={(key) => {
-            const next = SCREEN_PRESETS.find((preset) => preset.id === key);
+            const next = presets.find((preset) => preset.id === key);
             if (next) onChange(next);
           }}
         >
@@ -253,7 +264,7 @@ export function ScreenPresetPicker({
             <Select.Value />
             <Select.Indicator />
           </Select.Trigger>
-          <Select.Popover>
+          <Select.Popover style={popoverStyle}>
             <ListBox>
               {groups.map(([group, presets]) => (
                 <ListBox.Section key={group} id={group}>

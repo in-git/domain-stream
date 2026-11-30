@@ -5,7 +5,7 @@
  *
  * 资源通过「网址采集」录入，采集时登记到资源库，用户可手动加入素材中心。
  */
-import { snowyFetch, snowyRequest } from './snowy.ts';
+import { snowyFetch, snowyRequest, snowyUrl } from './snowy.ts';
 
 const BASE = '/biz/asset-resource';
 
@@ -171,5 +171,5 @@ export const assetResourceApi = {
 /** 代理地址由 snowyRequest 的统一前缀转发 */
 export function proxyUrl(raw?: string): string {
   if (!raw) return '';
-  return raw.startsWith('/') ? `/snowy${raw}` : raw;
+  return raw.startsWith('/') ? snowyUrl(raw) : raw;
 }

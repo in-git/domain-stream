@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import type { VideoItem } from '../../types/content';
+import { CategoryBar } from '../../components/CategoryBar';
 import { VideoWaterfall } from './VideoWaterfall';
 
 /** PC 播放列表卡片固定宽度，高度由封面比例决定 */
@@ -82,34 +83,15 @@ export function PlaylistPanel({
         </button>
       </div>
 
-      {/* 顶部分类条 */}
-      <div className="shrink-0 border-b border-white/10 px-3 py-2">
-        <div
-          role="tablist"
-          aria-label="播放列表分类"
-          className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {(['全部', ...categories] as string[]).map((item) => {
-            const active = category === item;
-            return (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onCategoryChange(item)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] transition-colors ${
-                  active
-                    ? 'bg-app-card font-medium text-app-text'
-                    : 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]'
-                }`}
-              >
-                {item}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <CategoryBar
+        categories={categories}
+        value={category}
+        label="播放列表分类"
+        onChange={onCategoryChange}
+        overlay
+        sticky={false}
+        className="shrink-0"
+      />
 
       {/* 视频列表（双列固定宽度瀑布流，可滚动，触底加载更多） */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto [scrollbar-width:thin]">

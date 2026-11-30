@@ -7,6 +7,7 @@ interface MediaImageProps {
   className?: string;
   fallbackLabel?: string;
   blankFallback?: boolean;
+  onError?: () => void;
 }
 
 export function MediaImage({
@@ -15,6 +16,7 @@ export function MediaImage({
   className = '',
   fallbackLabel,
   blankFallback = false,
+  onError,
 }: MediaImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -52,7 +54,10 @@ export function MediaImage({
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => {
+        setFailed(true);
+        onError?.();
+      }}
       className={className}
     />
   );

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { convertToWebp, uploadFileWithProgress } from '../../../lib/api.ts';
 import { toOriginalUrl, type DevFile } from '../../../lib/fileCenter.ts';
+import { previewFileUrl } from '../../../lib/snowy.ts';
 import { hasPendingUploads, resolvePendingFiles } from '../../../lib/pendingUploads.ts';
 import { FilePicker } from '../../../components/FilePicker.tsx';
 import { SwitchField } from '../../../components/SwitchField.tsx';
@@ -59,11 +60,9 @@ function errorMessage(err: unknown, fallback: string): string {
 /** 主题配置字段，单独放在「主题配置」Tab 中维护 */
 const THEME_FIELD_KEYS = ['themeColor', 'themeRadius'];
 
-/** 配置里存的是纯后端路径，CMS 预览时补回 /snowy 代理前缀 */
+/** 配置里存的是纯后端路径，CMS 预览时补上当前 SNOWY_BASE */
 function previewUrl(raw: string): string {
-  if (!raw) return '';
-  if (raw.startsWith('/snowy') || raw.startsWith('http')) return raw;
-  return `/snowy${raw}`;
+  return previewFileUrl(raw);
 }
 
 /** 文本框 / 图片上传（选中图片 → 前端转 WebP → 文件中心上传 → 存返回 URL） */

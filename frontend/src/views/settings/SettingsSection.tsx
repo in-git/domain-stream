@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ChevronRight,
   Star,
   Database,
   Heart,
@@ -50,42 +51,58 @@ const CACHE_KEYS = [
   'lumina:last-section',
 ];
 
-const SETTING_ITEMS = [
+/** 设置首页分组：按使用频率与职责归类，避免平铺的长列表 */
+const SETTING_GROUPS = [
   {
-    key: 'profile',
-    label: '个人中心',
-    description: '查看并编辑账号资料',
-    Icon: UserRound,
+    title: '账户',
+    items: [
+      {
+        key: 'profile',
+        label: '个人中心',
+        description: '账号资料与登录状态',
+        Icon: UserRound,
+      },
+    ],
   },
   {
-    key: 'likes',
-    label: '喜欢',
-    description: '查看已喜欢的内容',
-    Icon: Heart,
+    title: '内容',
+    items: [
+      {
+        key: 'likes',
+        label: '喜欢',
+        description: '已喜欢的内容',
+        Icon: Heart,
+      },
+      {
+        key: 'favorites',
+        label: '收藏',
+        description: '已收藏的内容',
+        Icon: Star,
+      },
+      {
+        key: 'messages',
+        label: '留言',
+        description: '留言墙互动',
+        Icon: MessageCircle,
+      },
+    ],
   },
   {
-    key: 'favorites',
-    label: '收藏',
-    description: '查看已收藏的内容',
-    Icon: Star,
-  },
-  {
-    key: 'cache',
-    label: '缓存设置',
-    description: '清理本地偏好缓存',
-    Icon: Database,
-  },
-  {
-    key: 'about',
-    label: '关于',
-    description: '查看当前站点与客户端信息',
-    Icon: Info,
-  },
-  {
-    key: 'messages',
-    label: '留言',
-    description: '查看和发布留言',
-    Icon: MessageCircle,
+    title: '通用',
+    items: [
+      {
+        key: 'cache',
+        label: '缓存设置',
+        description: '本地缓存管理',
+        Icon: Database,
+      },
+      {
+        key: 'about',
+        label: '关于',
+        description: '客户端信息与联系方式',
+        Icon: Info,
+      },
+    ],
   },
 ] as const;
 
@@ -363,67 +380,92 @@ export function SettingsSection({
     <>
       <PortalNav />
       <section className="h-full w-full p-2">
-      <div className="flex h-full w-full flex-col">
-        <header className="shrink-0 pb-2">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-app bg-app-surface text-app-text">
-              <Settings className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <h1 className="text-xl font-semibold text-app-text">设置</h1>
-              <p className="mt-2 text-[13px] text-app-muted">
-                管理个人资料、本地缓存与客户端信息
-              </p>
+        <div className="flex h-full w-full  flex-col">
+          <header className="shrink-0 pb-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-app border-[0.5px] border-app-border bg-app-card text-app-text dark:bg-white/5">
+                  <Settings className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="truncate text-[19px] font-semibold tracking-[-0.01em] text-app-text">
+                    设置
+                  </h1>
+                  <p className="mt-1 truncate text-[12px] text-app-muted">
+                    个人资料、内容偏好与客户端信息
+                  </p>
+                </div>
+              </div>
+         
             </div>
-          </div>
-        </header>
+          </header>
 
-        <div className="flex min-h-0 flex-1 gap-2">
-          <aside className="w-56 shrink-0 border-[0.5px] border-app-border bg-app-card p-2 dark:border-app-border dark:bg-white/5">
-            <nav className="space-y-2" aria-label="设置分类">
-              {SETTING_ITEMS.map(({ key, label, description, Icon }) => {
-                const active = activeKey === key;
-                const itemDescription =
-                  key === 'likes'
-                    ? `已喜欢 ${likedIds.length} 条内容`
-                    : key === 'favorites'
-                      ? `已收藏 ${savedIds.length} 条内容`
-                      : description;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      if (key === 'likes' || key === 'favorites') onOpenFavorites();
-                      if (key === 'messages') onOpenMessages();
-                      setActiveKey(key);
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-app px-3 py-3 text-left transition-colors ${
-                      active
-                        ? 'bg-app-primary text-white dark:bg-app-card dark:text-app-text'
-                        : 'text-app-muted hover:bg-app-surface dark:text-white/60 dark:hover:bg-white/10'
-                    }`}
-                    aria-current={active ? 'page' : undefined}
-                  >
-                    <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.8} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-medium">{label}</span>
-                      <span
-                        className={`mt-0.5 block truncate text-[11px] ${
-                          active ? 'text-white/75' : 'text-app-subtle dark:text-white/40'
-                        }`}
-                      >
-                        {itemDescription}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
+          <div className="flex min-h-0 flex-1 gap-2">
+            <aside className="w-56 shrink-0 overflow-y-auto rounded-app border-[0.5px] border-app-border bg-app-card p-2 dark:bg-white/5">
+              <nav className="space-y-2" aria-label="设置分类">
+                {SETTING_GROUPS.map((group) => (
+                  <div key={group.title}>
+                    <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-app-subtle">
+                      {group.title}
+                    </p>
+                    <div className="space-y-2">
+                      {group.items.map(({ key, label, description, Icon }) => {
+                        const active = activeKey === key;
+                        const count =
+                          key === 'likes'
+                            ? likedIds.length
+                            : key === 'favorites'
+                              ? savedIds.length
+                              : null;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              if (key === 'likes' || key === 'favorites') onOpenFavorites();
+                              if (key === 'messages') onOpenMessages();
+                              setActiveKey(key);
+                            }}
+                            aria-current={active ? 'page' : undefined}
+                            className={`group flex w-full items-center gap-2 rounded-app border-[0.5px] px-2 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-primary ${
+                              active
+                                ? 'border-transparent bg-app-primary text-app-primary-fg'
+                                : 'border-transparent text-app-text hover:bg-app-surface dark:text-white/80 dark:hover:bg-white/10'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13px] font-medium">
+                                {label}
+                              </span>
+                              <span
+                                className={`mt-1 block truncate text-[11px] ${active ? 'opacity-70' : 'text-app-subtle'}`}
+                              >
+                                {description}
+                              </span>
+                            </span>
+                            {count !== null && (
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-medium tabular-nums ${
+                                  active
+                                    ? 'bg-white/15 text-app-primary-fg'
+                                    : 'bg-app-surface text-app-muted dark:bg-white/10'
+                                }`}
+                              >
+                                {count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </nav>
+          
+            </aside>
 
-          <div className="min-w-0 flex-1 overflow-y-auto">
-            <div className="rounded-app border-[0.5px] border-app-border bg-app-bg p-2 dark:border-app-border">
+            <main className="min-w-0 flex-1 overflow-y-auto rounded-app border-[0.5px] border-app-border bg-app-bg p-2 dark:bg-white/[0.02]">
               <SettingDetail
                 itemKey={activeKey}
                 profileContent={profileContent}
@@ -436,10 +478,9 @@ export function SettingsSection({
                 onToggleLike={onToggleLike}
                 onToggleSave={onToggleSave}
               />
-            </div>
+            </main>
           </div>
         </div>
-      </div>
       </section>
     </>
   );

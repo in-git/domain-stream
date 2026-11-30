@@ -3,6 +3,7 @@ import { Star, Heart, Rows3 } from 'lucide-react';
 import type { VideoItem } from '../../types/content';
 import { SWIFTUI_BOUNCY, SWIFTUI_SMOOTH } from '../../lib/motion';
 import { ResilientImage } from '../../components/ResilientImage';
+import { CategoryBar } from '../../components/CategoryBar';
 import type { CategoryBarProps, VideoGridProps } from './shared';
 
 /* ------------------------------------------------------------------ *
@@ -19,46 +20,24 @@ export function DesktopGridCategories({
   onBackToFeed,
 }: DesktopGridCategoriesProps) {
   return (
-    <div className="sticky top-14 z-10 hidden border-b border-app-border bg-app-filter/95 px-2 backdrop-blur-xl sm:block sm:px-1.5 md:px-2 lg:px-3 xl:px-4 2xl:px-4">
-      <div className="flex items-center gap-2 py-2 sm:gap-1.5 sm:py-1.5 md:gap-2 md:py-2 lg:gap-3 lg:py-3 xl:gap-4 xl:py-4 2xl:gap-4 2xl:py-4">
-        <div
-          role="tablist"
-          aria-label="视频分类"
-          className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto sm:gap-1.5 md:gap-2 lg:gap-3 xl:gap-4 2xl:gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {(['全部', ...categories] as const).map((item) => {
-            const active = category === item;
-            return (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onChange(item)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition-colors ${
-                  active
-                    ? 'bg-app-primary font-medium text-white dark:bg-app-card dark:text-app-text'
-                    : 'bg-black/[0.04] text-app-muted hover:bg-black/[0.07] dark:bg-white/[0.08] dark:text-app-muted'
-                }`}
-              >
-                {item}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 切回主视图：卡片模式专用，样式与 chip 条统一 */}
+    <CategoryBar
+      categories={categories}
+      value={category}
+      label="视频分类"
+      onChange={onChange}
+      className="hidden sm:block"
+      actions={
         <button
           type="button"
           onClick={onBackToFeed}
           aria-label="切回主视图"
           title="切回主视图"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-app-muted transition-colors hover:bg-black/[0.07] dark:bg-white/[0.08] dark:text-app-muted dark:hover:bg-white/[0.12]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-app bg-app-surface text-app-muted transition-colors hover:bg-app-card hover:text-app-text dark:bg-white/5 dark:text-white/60 dark:hover:bg-white/10"
         >
           <Rows3 className="h-4 w-4" />
         </button>
-      </div>
-    </div>
+      }
+    />
   );
 }
 

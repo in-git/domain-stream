@@ -32,7 +32,8 @@ import {
   type DevFile,
 } from '../lib/fileCenter.ts';
 import { useFileThumbSrc } from '../lib/useFileThumb.ts';
-import { FileMedia, fetchTypedFileBlob } from './FileMedia.tsx';
+import { MediaImage } from './MediaImage.tsx';
+import { fetchTypedFileBlob } from './FileMedia.tsx';
 
 export interface FileCardAction {
   key: string;
@@ -283,12 +284,11 @@ export function FileCard({
       aria-label={`播放 ${file.name || '视频'}`}
     />
   ) : showCover ? (
-    <FileMedia
-      file={file}
+    <MediaImage
       src={displayCover}
       alt={file.name || '文件'}
       className={mediaClass}
-      reveal
+      fallbackLabel="封面加载失败"
       onError={handleCoverError}
     />
   ) : (

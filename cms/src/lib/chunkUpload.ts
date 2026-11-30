@@ -4,7 +4,7 @@
  * 单文件 > 50MB 时走分片：init → 逐片 upload → complete。
  * 后端把分片合并后复用小诺文件服务入库，返回与普通上传一致的下载地址。
  */
-import { normalizeFileUrl, snowyRequest } from './snowy.ts';
+import { normalizeFileUrl, snowyRequest, snowyUrl } from './snowy.ts';
 
 /** 单片大小 8MB：足够小以免触发代理/网关的单请求体积限制，又不至于片数过多 */
 const CHUNK_SIZE = 8 * 1024 * 1024;
@@ -86,7 +86,7 @@ function uploadPart(uploadId: string, index: number, blob: Blob, signal?: AbortS
     form.append('index', String(index));
     form.append('file', blob, `part-${index}`);
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/snowy/dev/file/chunk/upload');
+    xhr.open('POST', snowyUrl('/dev/file/chunk/upload'));
     const token = localStorage.getItem('TOKEN');
     if (token) xhr.setRequestHeader('token', token);
     xhr.onload = () => {
@@ -119,8 +119,8 @@ function uploadWhole(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const base = bizType === 'MATERIAL'
-      ? '/snowy/dev/file/uploadMaterialReturnUrl'
-      : '/snowy/dev/file/uploadLocalReturnUrl';
+      ? snowyUrl('/dev/file/uploadMaterialReturnUrl')
+      : snowyUrl('/dev/file/uploadLocalReturnUrl');
     const endpoint = bizType === 'MATERIAL' && categoryCode
       ? `${base}?categoryCode=${encodeURIComponent(categoryCode)}`
       : base;

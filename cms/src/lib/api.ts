@@ -56,24 +56,39 @@ export async function uploadFileWithProgress(
 }
 
 /**
- * 将图片转换为 WebP 格式（用于封面上传）
- * 通过 canvas 解码再编码，默认质量 0.82；转换失败时回退原图
+ * 将图片转换为 WebP 格式（用于封面 / 开屏画布上传）
+ * 通过 canvas 解码再编码，默认质量 0.82；转换失败时回退原图。
+ * maxEdge > 0 时按最长边等比缩小，避免开屏把几千像素的大图原样上传。
  */
-export async function convertToWebp(file: File, quality = 0.82): Promise<File> {
+export async function convertToWebp(
+  file: File,
+  quality = 0.82,
+  maxEdge = 0
+): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
-  // 已是 webp 无需重复转换
-  if (file.type === 'image/webp') return file;
+  // SVG 走矢量原样上传，转 WebP 会丢失可编辑性
+  if (file.type === 'image/svg+xml') return file;
   try {
     const bitmap = await createImageBitmap(file);
+    const ratio = maxEdge > 0
+      ? Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
+      : 1;
+    const width = Math.max(1, Math.round(bitmap.width * ratio));
+    const height = Math.max(1, Math.round(bitmap.height * ratio));
+    // 已是 webp 且不需要缩放时无需重复编码
+    if (file.type === 'image/webp' && ratio === 1) {
+      bitmap.close();
+      return file;
+    }
     const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       bitmap.close();
       return file;
     }
-    ctx.drawImage(bitmap, 0, 0);
+    ctx.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob((b) => resolve(b), 'image/webp', quality)

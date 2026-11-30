@@ -21,10 +21,13 @@ import {
 import { categoryApi, type BizCategory } from '../lib/category.ts';
 import { SelectField } from './SelectField.tsx';
 import { QuickCreateCategory } from './QuickCreateCategory.tsx';
+import { CompressImageSwitch } from './CompressImageSwitch.tsx';
 
 export interface UploadSubmitPayload {
   files: File[];
   categoryCode: string;
+  /** 是否在上传前把图片转成 WebP；false 时保持原图 */
+  compress: boolean;
 }
 
 interface UploadDialogProps {
@@ -66,6 +69,7 @@ export function UploadDialog({
 }: UploadDialogProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [categoryCode, setCategoryCode] = useState('');
+  const [compress, setCompress] = useState(true);
   const [categories, setCategories] = useState<BizCategory[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
@@ -113,6 +117,7 @@ export function UploadDialog({
     if (open) return;
     setFiles([]);
     setCategoryCode('');
+    setCompress(true);
     setDragging(false);
     setError('');
     setPercent(0);
@@ -161,7 +166,7 @@ export function UploadDialog({
     try {
       // 多个文件共用同一个分类一次提交，成功后关闭；失败时保留未成功的文件便于重试
       // 明确收窄返回类型：void 视为「全部成功」，避免 void | File[] 上的属性访问报错
-      const result = await onSubmit({ files, categoryCode }, (value) => setPercent(value));
+      const result = await onSubmit({ files, categoryCode, compress }, (value) => setPercent(value));
       const failedFiles = Array.isArray(result) ? result : [];
       if (failedFiles.length) {
         setFiles(failedFiles);
@@ -285,6 +290,12 @@ export function UploadDialog({
               </div>
             </div>
           )}
+
+          <CompressImageSwitch
+            checked={compress}
+            onChange={setCompress}
+            disabled={submitting}
+          />
 
           {/* 分类 */}
           {requireCategory && (

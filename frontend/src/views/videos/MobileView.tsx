@@ -3,6 +3,7 @@ import { Play } from 'lucide-react';
 import type { VideoItem } from '../../types/content';
 import { SWIFTUI_SMOOTH } from '../../lib/motion';
 import { ResilientImage } from '../../components/ResilientImage';
+import { CategoryBar } from '../../components/CategoryBar';
 import type { CategoryBarProps, VideoGridProps } from './shared';
 import { VideoWaterfall } from './VideoWaterfall';
 
@@ -11,27 +12,14 @@ import { VideoWaterfall } from './VideoWaterfall';
  * ------------------------------------------------------------------ */
 export function MobileGridCategories({ categories, category, onChange }: CategoryBarProps) {
   return (
-    <div className="sticky top-14 z-10 bg-black px-2 backdrop-blur-xl sm:hidden">
-      <div className="flex items-center gap-2 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {(['全部', ...categories] as const).map((item) => {
-          const active = category === item;
-          return (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onChange(item)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition-colors ${
-                active ? 'bg-app-card font-medium text-app-text' : 'bg-white/[0.08] text-app-muted'
-              }`}
-            >
-              {item}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <CategoryBar
+      categories={categories}
+      value={category}
+      label="视频分类"
+      onChange={onChange}
+      overlay
+      className="sm:hidden"
+    />
   );
 }
 

@@ -15,7 +15,8 @@ import type {
 import { isRichHtml, markdownToHtml, richTextToPlain } from './richtext';
 import { getSnowyToken } from './snowyAuth';
 
-const API_BASE =
+/** 前台接口统一前缀，部署时由 VITE_API_BASE_URL 覆盖 */
+export const API_BASE_URL =
   ((import.meta as { env?: Record<string, string> }).env?.VITE_API_BASE_URL as string) || '/api';
 
 interface Envelope<T> {
@@ -26,7 +27,7 @@ interface Envelope<T> {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getSnowyToken();
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -161,7 +162,7 @@ function toPublicMediaUrl(raw?: string): string {
     const id = u.searchParams.get('id');
     const sign = u.searchParams.get('sign');
     if (!id || !sign) return raw;
-    return `${API_BASE}/public/file/stream?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
+    return `${API_BASE_URL}/public/file/stream?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
   } catch {
     return raw;
   }

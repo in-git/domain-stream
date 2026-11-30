@@ -9,7 +9,27 @@
  *
  * 同一个地址重复保存时复用第一次的上传结果，不会重复上传。
  */
+import { convertToWebp } from './api.ts';
 import { uploadLibraryFile } from './fileCenter.ts';
+
+/** 开屏画布出图尺寸：横屏 1440×900，竖屏 390×844；高清档分别 2x / 3x */
+const SPLASH_1X_LANDSCAPE = 1440;
+const SPLASH_2X_LANDSCAPE = 2880;
+const SPLASH_1X_PORTRAIT = 844;
+const SPLASH_3X_PORTRAIT = 2532;
+
+/** 画布位图上传前压成 WebP 并按最长边降尺寸；SVG 等非位图原样上传 */
+async function optimizeCanvasImage(file: File, maxEdge: number): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) return file;
+  return convertToWebp(file, 0.82, maxEdge);
+}
+
+function isRasterImage(file: File): boolean {
+  return file.type.startsWith('image/')
+    && file.type !== 'image/svg+xml'
+    && !/\.svg$/i.test(file.name);
+}
 
 /** blob URL → 本地文件 */
 const pendingFiles = new Map<string, File>();
@@ -65,17 +85,45 @@ export async function resolvePendingFiles(text: string): Promise<string> {
       next = next.split(url).join(cached);
       continue;
     }
-    const file = url.startsWith('blob:') ? pendingFiles.get(url) : dataUriToFile(url);
-    if (!file) continue;
+    const source = url.startsWith('blob:') ? pendingFiles.get(url) : dataUriToFile(url);
+    if (!source) continue;
     try {
-      const { url: uploaded } = await uploadLibraryFile(file, 'USER');
-      const stored = uploaded.replace(/^\/snowy/, '');
+      let stored: string;
+      if (isRasterImage(source)) {
+        let portrait = false;
+        try {
+          const probe = await createImageBitmap(source);
+          portrait = probe.height > probe.width;
+          probe.close();
+        } catch {
+          // 探测失败按横屏处理，仍会生成两档 WebP
+        }
+        const edges = portrait
+          ? [SPLASH_1X_PORTRAIT, SPLASH_3X_PORTRAIT]
+          : [SPLASH_1X_LANDSCAPE, SPLASH_2X_LANDSCAPE];
+        const [small, large] = await Promise.all(
+          edges.map((edge) => optimizeCanvasImage(source, edge))
+        );
+        const [uploadedSmall, uploadedLarge] = await Promise.all([
+          uploadLibraryFile(small, 'USER'),
+          uploadLibraryFile(large, 'USER'),
+        ]);
+        // 存成「1x|高清|倍率」，旧配置只有单地址时客户端自动回退
+        stored = [
+          uploadedSmall.url.replace(/^\/snowy/, ''),
+          uploadedLarge.url.replace(/^\/snowy/, ''),
+          portrait ? '3x' : '2x',
+        ].join('|');
+      } else {
+        const { url: uploaded } = await uploadLibraryFile(source, 'USER');
+        stored = uploaded.replace(/^\/snowy/, '');
+      }
       uploadedPaths.set(url, stored);
       pendingFiles.delete(url);
       next = next.split(url).join(stored);
     } catch (err) {
       const reason = err instanceof Error ? err.message : '未知错误';
-      throw new Error(`「${file.name}」上传失败：${reason}`);
+      throw new Error(`「${source.name}」上传失败：${reason}`);
     }
   }
   return next;

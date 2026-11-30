@@ -5,7 +5,7 @@
  * title 来自系统配置 CLIENT_CONFIG 的 title，网页标题与开屏文本共用该值。
  */
 import { useSyncExternalStore } from 'react';
-import { portalApi, type PublicSystemInfo } from './api';
+import { API_BASE_URL, portalApi, type PublicSystemInfo } from './api';
 
 let info: PublicSystemInfo = { siteName: '', title: '', config: {} };
 let loaded = false;
@@ -39,8 +39,13 @@ function snapshotSettled(): boolean {
  * CMS 存的是 /dev/file/download?id=...&sign=...（公开文件带签名），
  * 这里转成前台代理下的 /api/public/file/stream（支持图片直接渲染）。
  */
+/** 新版开屏图片可能是「1x|高清|倍率」，取第一个地址作为默认展示 */
+function firstImageUrl(raw?: string): string {
+  return (raw || '').split('|')[0].trim();
+}
+
 export function publicFileUrl(raw?: string): string {
-  const value = (raw || '').trim();
+  const value = firstImageUrl(raw);
   if (!value || value.startsWith('http')) return value;
   try {
     const u = new URL(value, window.location.origin);
@@ -48,12 +53,41 @@ export function publicFileUrl(raw?: string): string {
     const id = u.searchParams.get('id');
     const sign = u.searchParams.get('sign');
     if (id && sign) {
-      return `/api/public/file/stream?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
+      return `${API_BASE_URL}/public/file/stream?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
     }
     return value;
   } catch {
     return value;
   }
+}
+
+/** 取文件中心已生成的 100×100 缩略图，作为开屏大图的模糊占位 */
+export function publicThumbnailUrl(raw?: string): string {
+  const value = firstImageUrl(raw);
+  if (!value || value.startsWith('http')) return value;
+  try {
+    const u = new URL(value, window.location.origin);
+    if (!u.pathname.includes('/dev/file/download')) return value;
+    const id = u.searchParams.get('id');
+    const sign = u.searchParams.get('sign');
+    if (id && sign) {
+      return `${API_BASE_URL}/dev/file/thumbnail?id=${encodeURIComponent(id)}&sign=${encodeURIComponent(sign)}`;
+    }
+    return value;
+  } catch {
+    return value;
+  }
+}
+
+/** 新版开屏图片生成 srcset；旧配置只有单地址时返回 undefined 走普通 src */
+export function publicImageSrcSet(raw?: string): string | undefined {
+  const parts = (raw || '').split('|').map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 3) return undefined;
+  const src1 = publicFileUrl(parts[0]);
+  const src2 = publicFileUrl(parts[1]);
+  if (!src1 || !src2 || src1 === src2) return undefined;
+  const descriptor = parts[2] === '3x' ? '3x' : '2x';
+  return `${src1} 1x, ${src2} ${descriptor}`;
 }
 
 /** 客户端「关于」页底部的联系方式条目 */

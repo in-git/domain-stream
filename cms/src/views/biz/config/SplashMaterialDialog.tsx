@@ -9,25 +9,38 @@
  * Leafer 画布用 React.lazy 懒加载。
  */
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { Header, ListBox, Select } from '@heroui/react';
+import type { Orientation } from '@devicekit/devices';
 import {
   Check,
   Image as ImageIcon,
   Loader2,
   Music,
+  Play,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  DevicePreview,
+  SCREEN_PRESETS,
+  ScreenPresetPicker,
+  presetScreenSize,
+  type ScreenPreset,
+} from '../../../components/DevicePreview.tsx';
 import { FilePicker } from '../../../components/FilePicker.tsx';
 import { toOriginalUrl, type DevFile } from '../../../lib/fileCenter.ts';
 import {
   SPLASH_AUDIO_KEY,
   SPLASH_CANVAS_KEY,
   SPLASH_DURATION_KEY,
-  SPLASH_SKIP_COLOR_KEY,
-  SPLASH_SKIP_SIZE_KEY,
-  SPLASH_SKIP_TEXT_KEY,
 } from './schema';
-import { parseSplashCanvas, type SplashOrientation } from './splash-canvas/types';
+import {
+  SPLASH_CANVAS_SIZES,
+  parseSplashCanvas,
+  type SplashOrientation,
+} from './splash-canvas/types';
+
+import { SplashPreview } from './splash-canvas/SplashPreview.tsx';
 
 const SplashCanvasEditor = lazy(() => import('./splash-canvas'));
 
@@ -142,6 +155,12 @@ export function SplashMaterialDialog({
   const [orientation, setOrientation] = useState<SplashOrientation>('pc');
   /** 画布内的浮层（图片选择 / 添加模式菜单）是否展开 */
   const [canvasOverlay, setCanvasOverlay] = useState(false);
+  /** 预览用的设备预设；横竖屏由左侧画布方向决定 */
+  const [previewPresetId, setPreviewPresetId] = useState('current-pc');
+  const [previewSelectOpen, setPreviewSelectOpen] = useState(false);
+  const [previewOrientation, setPreviewOrientation] = useState<Orientation>('landscape');
+  const [previewPickerOpen, setPreviewPickerOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   // 每次打开时复位浮层状态
   useEffect(() => {
@@ -149,8 +168,19 @@ export function SplashMaterialDialog({
     setPickerKey(null);
     setCanvasOverlay(false);
     setOrientation('pc');
+    setPreviewPresetId('current-pc');
+    setPreviewOrientation('landscape');
+    setPreviewPickerOpen(false);
+    setPreviewSelectOpen(false);
+    setPreviewOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 切换画布方向时同步预览设备范围
+  useEffect(() => {
+    setPreviewPresetId(`current-${orientation}`);
+    setPreviewOrientation(orientation === 'pc' ? 'landscape' : 'portrait');
+  }, [orientation]);
 
   // 打开期间锁定页面滚动
   useEffect(() => {
@@ -164,7 +194,7 @@ export function SplashMaterialDialog({
 
   // Esc 关闭；选择器 / 画布浮层展开、或正在编辑文本时交给对应层处理
   useEffect(() => {
-    if (!open || pickerKey || canvasOverlay) return;
+    if (!open || pickerKey || canvasOverlay || previewSelectOpen || previewOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       // 画布里的文本内编辑用 textarea，Esc 先退出编辑而不是关弹窗
@@ -173,7 +203,17 @@ export function SplashMaterialDialog({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, pickerKey, canvasOverlay, onClose]);
+  }, [open, pickerKey, canvasOverlay, previewSelectOpen, previewOpen, onClose]);
+
+  // 预览弹窗的 Esc 只关预览，不影响开屏设置
+  useEffect(() => {
+    if (!previewOpen || previewPickerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreviewOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewOpen, previewPickerOpen]);
 
   const titleValue = values[TITLE_KEY] || '';
   const durationValue = (values[SPLASH_DURATION_KEY] || '').trim();
@@ -192,6 +232,41 @@ export function SplashMaterialDialog({
         splashCanvasDoc.mobile.backgroundVideoCover ||
         splashCanvasDoc.mobile.backgroundImage)
   );
+
+  const canvasPcSize = splashCanvasDoc?.pc ?? SPLASH_CANVAS_SIZES.pc;
+  const canvasMobileSize = splashCanvasDoc?.mobile ?? SPLASH_CANVAS_SIZES.mobile;
+  const currentCanvasSize = orientation === 'pc' ? canvasPcSize : canvasMobileSize;
+  const currentCanvasPreset: ScreenPreset = {
+    kind: 'window',
+    id: `current-${orientation}`,
+    label: `当前画布 ${currentCanvasSize.width} × ${currentCanvasSize.height}`,
+    group: '当前',
+    width: currentCanvasSize.width,
+    height: currentCanvasSize.height,
+  };
+  const previewPresets: ScreenPreset[] = [
+    currentCanvasPreset,
+    ...(orientation === 'pc'
+      ? SCREEN_PRESETS
+      : SCREEN_PRESETS.filter((preset) => preset.kind === 'device')),
+  ];
+  const previewPreset =
+    previewPresets.find((preset) => preset.id === previewPresetId) ?? previewPresets[0];
+  function previewLabel(preset: ScreenPreset): string {
+    if (preset.kind === 'window') return preset.label;
+    const size = presetScreenSize(preset, previewOrientation);
+    return `${preset.label}（${size.width} × ${size.height}）`;
+  }
+  const previewGroups: { group: string; presets: ScreenPreset[] }[] = [];
+  for (const preset of previewPresets) {
+    const group = previewGroups.find((item) => item.group === preset.group);
+    if (group) group.presets.push(preset);
+    else previewGroups.push({ group: preset.group, presets: [preset] });
+  }
+
+  function openPreview() {
+    setPreviewOpen(true);
+  }
 
   function changeDuration(raw: string) {
     // 只保留数字，最多 3 位，避免出现小数/负号等非法值
@@ -270,49 +345,20 @@ export function SplashMaterialDialog({
                   <p className="mt-1.5 text-[10.5px] text-[#86868B]">留空按素材时长</p>
                 </FieldBlock>
 
-                <FieldBlock title="跳过开屏" subtitle="文案、字号与颜色，留空使用画布节点或默认样式">
-                  <div className="flex flex-col gap-2">
-                    <input
-                      type="text"
-                      value={values[SPLASH_SKIP_TEXT_KEY] || ''}
-                      onChange={(event) => onChange(SPLASH_SKIP_TEXT_KEY, event.target.value)}
-                      placeholder="跳过开屏"
-                      className="h-9 w-full rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none transition-colors placeholder:text-[#C7C7CC] focus:border-[#0071E3]"
-                    />
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <input
-                          type="number"
-                          min={8}
-                          max={72}
-                          step={1}
-                          inputMode="numeric"
-                          value={values[SPLASH_SKIP_SIZE_KEY] || ''}
-                          onChange={(event) => onChange(SPLASH_SKIP_SIZE_KEY, event.target.value)}
-                          placeholder="14"
-                          className="h-9 w-full rounded-xl border border-[#D2D2D7] bg-white pl-3 pr-9 text-[13px] text-[#1D1D1F] outline-none focus:border-[#0071E3]"
-                        />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[#86868B]">
-                          px
-                        </span>
-                      </div>
-                      <input
-                        type="text"
-                        value={values[SPLASH_SKIP_COLOR_KEY] || ''}
-                        onChange={(event) => onChange(SPLASH_SKIP_COLOR_KEY, event.target.value)}
-                        placeholder="#FFFFFF"
-                        className="h-9 flex-1 rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none transition-colors placeholder:text-[#C7C7CC] focus:border-[#0071E3]"
-                      />
-                    </div>
-                  </div>
-                </FieldBlock>
-
                 <FieldBlock title="画布方向" subtitle="横竖屏数据互相独立">
                   <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="画布方向">
                     {(
                       [
-                        { value: 'pc' as const, label: '横屏', hint: 'PC 端 · 1440 × 900' },
-                        { value: 'mobile' as const, label: '竖屏', hint: '移动端 · 390 × 844' },
+                        {
+                          value: 'pc' as const,
+                          label: '横屏',
+                          hint: `PC 端 · ${canvasPcSize.width} × ${canvasPcSize.height}`,
+                        },
+                        {
+                          value: 'mobile' as const,
+                          label: '竖屏',
+                          hint: `移动端 · ${canvasMobileSize.width} × ${canvasMobileSize.height}`,
+                        },
                       ]
                     ).map((item) => {
                       const active = orientation === item.value;
@@ -348,6 +394,50 @@ export function SplashMaterialDialog({
                         </button>
                       );
                     })}
+                  </div>
+                </FieldBlock>
+
+                <FieldBlock title="预览" subtitle="按设备尺寸弹出独立窗口">
+                  <div className="flex flex-col gap-1.5">
+                    <Select
+                      aria-label="预览设备"
+                      fullWidth
+                      selectedKey={previewPreset?.id ?? ''}
+                      onOpenChange={setPreviewSelectOpen}
+                      onSelectionChange={(key) => setPreviewPresetId(String(key))}
+                    >
+                      <Select.Trigger>
+                        <Select.Value />
+                        <Select.Indicator />
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {previewGroups.map(({ group, presets }) => (
+                            <ListBox.Section key={group} id={group}>
+                              <Header>{group}</Header>
+                              {presets.map((preset) => (
+                                <ListBox.Item
+                                  key={preset.id}
+                                  id={preset.id}
+                                  textValue={previewLabel(preset)}
+                                >
+                                  {previewLabel(preset)}
+                                  <ListBox.ItemIndicator />
+                                </ListBox.Item>
+                              ))}
+                            </ListBox.Section>
+                          ))}
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                    <button
+                      type="button"
+                      onClick={openPreview}
+                      className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E5EA] bg-white text-[11px] text-[#6E6E73] transition-colors hover:border-[#0071E3] hover:text-[#0071E3]"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      预览效果
+                    </button>
                   </div>
                 </FieldBlock>
 
@@ -396,6 +486,57 @@ export function SplashMaterialDialog({
               >
                 完成
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewOpen && previewPreset && (
+        <div className="fixed inset-0 z-[110000] flex items-center justify-center bg-black/60 p-4 sm:p-8">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="开屏预览"
+            className="flex h-full w-full max-w-[1400px] flex-col overflow-hidden rounded-2xl border border-[#E5E5EA] bg-[#EFEFF2] shadow-[0_24px_80px_rgba(0,0,0,0.35)]"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E5E5EA] bg-white px-4 py-3">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="shrink-0 text-[13px] font-semibold text-[#1D1D1F]">开屏预览</span>
+                <div className="w-[360px] max-w-[45vw]">
+                  <ScreenPresetPicker
+                    value={previewPreset}
+                    onChange={(preset) => setPreviewPresetId(preset.id)}
+                    orientation={previewOrientation}
+                    onOrientationChange={setPreviewOrientation}
+                    onOpenChange={setPreviewPickerOpen}
+                    presets={previewPresets}
+                    popoverStyle={{ zIndex: 120000 }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                aria-label="关闭预览"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#86868B] transition-colors hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              <DevicePreview
+                preset={previewPreset}
+                orientation={previewOrientation}
+                padding={16}
+                url="domain-stream.cn"
+              >
+                <SplashPreview
+                  values={values}
+                  orientation={orientation}
+                  title={titleValue}
+                  onComplete={() => setPreviewOpen(false)}
+                />
+              </DevicePreview>
             </div>
           </div>
         </div>

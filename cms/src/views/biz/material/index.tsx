@@ -46,6 +46,7 @@ import {
 } from '../../../lib/fileCenter.ts';
 import { useFileThumbSrc } from '../../../lib/useFileThumb.ts';
 import { formatDateTime } from '../../../lib/format.ts';
+import { convertToWebp } from '../../../lib/api.ts';
 import { FileDeleteDialog, FilePreviewDialog } from '../file/dialogs.tsx';
 import { absoluteFileUrl, copyText, MaterialDetailDialog, MaterialEditDialog } from './dialogs.tsx';
 import { UploadDialog, type UploadSubmitPayload } from '../../../components/UploadDialog.tsx';
@@ -375,15 +376,16 @@ export default function MaterialCenterView({ permissions }: { permissions?: stri
    * 返回上传失败的文件，便于模态框保留它们重试。
    */
   async function handleUploadSubmit(
-    { files, categoryCode }: UploadSubmitPayload,
+    { files, categoryCode, compress }: UploadSubmitPayload,
     onProgress: (percent: number) => void
   ): Promise<File[]> {
     const failedFiles: File[] = [];
     for (let i = 0; i < files.length; i++) {
       setUploadName(files[i].name);
       try {
+        const target = compress ? await convertToWebp(files[i]) : files[i];
         await uploadMaterial(
-          files[i],
+          target,
           // 整体进度 = 已完成文件数 + 当前文件进度
           (percent) => onProgress(Math.round(((i + percent / 100) / files.length) * 100)),
           categoryCode

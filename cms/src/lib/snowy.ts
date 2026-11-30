@@ -1,6 +1,6 @@
 /**
  * 小诺 Snowy 后端对接层
- * 通过 Vite 代理 /snowy/* -> http://localhost:91/*
+ * 默认通过 Vite 代理 /snowy/* -> http://localhost:91/*，可由 VITE_SNOWY_BASE_URL 覆盖
  * 登录采用 SM2 加密密码，token 通过请求头 `token` 传递（与 snowy-admin-web 一致）
  */
 import { sm2 } from 'sm-crypto';
@@ -12,7 +12,25 @@ import type {
   VideoItem,
 } from '../types/cms.ts';
 
-const SNOWY_BASE = '/snowy';
+/** 请求后端前缀：默认走同源 /snowy 代理，部署时可用 VITE_SNOWY_BASE_URL 覆盖 */
+export const SNOWY_BASE = (import.meta.env.VITE_SNOWY_BASE_URL || '/snowy').replace(/\/+$/, '');
+
+/** 把后端接口路径拼上统一前缀 */
+export function snowyUrl(path: string): string {
+  return `${SNOWY_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+/** 配置里存的是纯后端路径，展示时补上当前 SNOWY_BASE */
+export function previewFileUrl(raw?: string): string {
+  const value = (raw || '').trim();
+  if (!value || /^(https?:|blob:|data:)/i.test(value)) return value;
+  if (SNOWY_BASE.startsWith('/') && value.startsWith(`${SNOWY_BASE}/`)) return value;
+  if (value.startsWith('/snowy/')) {
+    return SNOWY_BASE === '/snowy' ? value : `${SNOWY_BASE}${value.slice('/snowy'.length)}`;
+  }
+  return snowyUrl(value.startsWith('/') ? value : `/${value}`);
+}
+
 const TOKEN_KEY = 'TOKEN';
 export const USER_INFO_KEY = 'USER_INFO';
 export const MENU_KEY = 'MENU';
@@ -131,7 +149,7 @@ export async function snowyFetch(
   if (token && !skipAuth) {
     headers.token = token;
   }
-  return fetch(`${SNOWY_BASE}${path}`, { ...init, headers });
+  return fetch(snowyUrl(path), { ...init, headers });
 }
 
 /** Snowy 统一请求：自动带 token，解包 {code,msg,data} */
@@ -199,16 +217,30 @@ export async function snowyLogin(account: string, password: string): Promise<str
 /* 文件上传（复用小诺 /dev/file/uploadLocalReturnUrl）                   */
 /* ------------------------------------------------------------------ */
 
-/** 把小诺返回的下载 URL 规范化为走 cms 代理的相对地址 */
-export function normalizeFileUrl(raw: string): string {
-  if (!raw) return raw;
+/** 把后端返回的地址统一规范化为当前 SNOWY_BASE 下的可访问地址 */
+export function normalizeFileUrl(raw?: string): string {
+  const value = (raw || '').split('|')[0].trim();
+  if (!value) return '';
   try {
-    // 形如 http://localhost:91/api/dev/file/download?id=...&sign=...
-    const u = new URL(raw, window.location.origin);
-    const path = u.pathname.replace(/^\/api/, ''); // 去掉 admin-web 的 /api 前缀
-    return `/snowy${path}${u.search}`;
+    const u = new URL(value, window.location.origin);
+    // 外部素材直链原样返回；后端地址（含 /api 前缀）继续走统一前缀
+    if (
+      u.origin !== window.location.origin &&
+      /^https?:$/.test(u.protocol) &&
+      !u.pathname.startsWith('/api/')
+    ) {
+      return value;
+    }
+    // 已经是当前前缀，避免重复拼接
+    if (SNOWY_BASE.startsWith('/') && u.pathname.startsWith(`${SNOWY_BASE}/`)) return value;
+    // 历史 /snowy 地址按当前部署前缀重写
+    if (u.pathname.startsWith('/snowy/')) {
+      return `${SNOWY_BASE}${u.pathname.slice('/snowy'.length)}${u.search}`;
+    }
+    const path = u.pathname.replace(/^\/api/, '');
+    return `${SNOWY_BASE}${path}${u.search}`;
   } catch {
-    return raw;
+    return value;
   }
 }
 
@@ -231,10 +263,8 @@ export function snowyUpload(
     const xhr = new XMLHttpRequest();
     const base =
       bizType === 'MATERIAL'
-        ? '/snowy/dev/file/uploadMaterialReturnUrl'
-        : imageOnly
-          ? '/snowy/dev/file/uploadLocalReturnUrl' // 本地引擎统一接口（图片类型由前端校验）
-          : '/snowy/dev/file/uploadLocalReturnUrl';
+        ? snowyUrl('/dev/file/uploadMaterialReturnUrl')
+        : snowyUrl('/dev/file/uploadLocalReturnUrl'); // 本地引擎统一接口（图片类型由前端校验）
     const endpoint =
       bizType === 'MATERIAL' && categoryCode
         ? `${base}?categoryCode=${encodeURIComponent(categoryCode)}`

@@ -306,7 +306,7 @@ public class DevFileServiceImpl extends ServiceImpl<DevFileMapper, DevFile> impl
         response.setCharacterEncoding(CharsetUtil.UTF_8);
         response.setHeader("Accept-Ranges", "bytes");
         response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Cache-Control", "public, max-age=3600");
+        response.setHeader("Cache-Control", "public, max-age=86400");
 
         long start = 0;
         long end = fileSize - 1;

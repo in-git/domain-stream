@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import { toOriginalUrl, type DevFile } from '../../../lib/fileCenter.ts';
+import { previewFileUrl } from '../../../lib/snowy.ts';
 import { FilePicker } from '../../../components/FilePicker.tsx';
 import { DeleteConfirmModal } from '../../../components/DeleteConfirmModal.tsx';
 import {
@@ -64,11 +65,9 @@ const SECTION_OPTIONS: Array<
   { id: 'settings', moduleKey: 'settings', sectionKey: 'settings', moduleType: 'builtin', label: '设置' },
 ];
 
-/** 配置里存的是纯后端路径，CMS 预览时补回 /snowy 代理前缀 */
+/** 配置里存的是纯后端路径，CMS 预览时补上当前 SNOWY_BASE */
 function previewUrl(raw: string): string {
-  if (!raw) return '';
-  if (raw.startsWith('/snowy') || raw.startsWith('http')) return raw;
-  return `/snowy${raw}`;
+  return previewFileUrl(raw);
 }
 
 interface NavItemsEditorProps {

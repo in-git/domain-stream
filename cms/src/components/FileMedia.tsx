@@ -183,11 +183,13 @@ function FileImage({
   }
 
   if (!current || dead) return <>{fallback}</>;
+  // 缩略图走带 token 拉取后的 blob URL：数据已在本地，直接显示，不等 onLoad
+  const localSrc = /^(blob:|data:)/i.test(current);
   return (
     <img
       src={current}
       alt={alt || file.name || '文件'}
-      loading="lazy"
+      loading="eager"
       decoding="async"
       referrerPolicy="no-referrer"
       onLoad={() => {
@@ -199,7 +201,7 @@ function FileImage({
       onMouseLeave={() => onImgLeave?.()}
       className={className}
       style={{
-        opacity: instant || loaded ? 1 : 0,
+        opacity: instant || localSrc || loaded ? 1 : 0,
         transition: instant ? 'none' : 'opacity 160ms ease-out',
       }}
     />
