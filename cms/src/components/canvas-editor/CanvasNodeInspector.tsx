@@ -41,7 +41,8 @@ import {
   Underline,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Label, Popover, Slider } from '@heroui/react';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
+import { Slider, SliderRange, SliderThumb, SliderTrack } from '../ui/slider.tsx';
 import { ColorField } from './ColorField';
 import { Hint } from './Hint';
 import { loadVideoFrame } from './videoFrame';
@@ -386,12 +387,10 @@ export interface CanvasInspectorContext {
   background: string;
   /** 背景图（后端路径），空表示纯色底 */
   backgroundImage: string;
-  /** 背景视频（后端路径）；与背景图可同时保留，画布按当前预览类型只显示其中一类 */
+  /** 背景视频（后端路径）；与背景图可同时保留，视频就绪后覆盖图片 */
   backgroundVideo: string;
   /** 背景视频封面（后端路径，视频模块带入）；编辑器渲染背景视频缩略时优先用封面 */
   backgroundVideoCover: string;
-  /** 画布背景当前预览的素材类型：图片 / 视频同时存在时只显示对应的那一类 */
-  backgroundKind: 'image' | 'video';
   /** 背景素材铺法 */
   backgroundMode: CanvasImageMode;
   /** 背景画面调节参数 */
@@ -434,8 +433,6 @@ export interface CanvasInspectorContext {
   onClearBackgroundImage: () => void;
   onPickBackgroundVideo: () => void;
   onClearBackgroundVideo: () => void;
-  /** 切换画布背景预览的素材类型：只影响画布显示，不修改保存的素材 */
-  onBackgroundKindChange: (kind: 'image' | 'video') => void;
 }
 
 export type CanvasNodeInspectorProps = CanvasInspectorContext;
@@ -448,7 +445,6 @@ export function CanvasNodeInspector({
   backgroundImage,
   backgroundVideo,
   backgroundVideoCover,
-  backgroundKind,
   backgroundMode,
   backgroundFilter,
   allowPan,
@@ -470,7 +466,6 @@ export function CanvasNodeInspector({
   onClearBackgroundImage,
   onPickBackgroundVideo,
   onClearBackgroundVideo,
-  onBackgroundKindChange,
 }: CanvasNodeInspectorProps) {
   const title = node ? `${TYPE_LABELS[node.type]}样式` : '画布配置';
 
@@ -558,66 +553,31 @@ export function CanvasNodeInspector({
             />
           </div>
 
-          <div>
-            <span className="mb-1.5 block text-[11px] font-medium text-[#6E6E73]">背景素材</span>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F0F0F3] p-0.5">
-              {(
-                [
-                  { value: 'image' as const, label: '图片' },
-                  { value: 'video' as const, label: '视频' },
-                ]
-              ).map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => onBackgroundKindChange(item.value)}
-                  aria-pressed={backgroundKind === item.value}
-                  className={`inline-flex h-7 items-center justify-center rounded-md text-[11px] font-medium transition-colors ${
-                    backgroundKind === item.value
-                      ? 'bg-white text-[#1D1D1F] shadow-sm'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {backgroundKind === 'video' ? (
-              <div className="flex flex-col gap-2">
-                <BackgroundCover
-                  label="视频"
-                  filled={!!backgroundVideo}
-                  onPick={onPickBackgroundVideo}
-                  onRemove={onClearBackgroundVideo}
-                  cover={<VideoThumb src={backgroundVideo} posterUrl={backgroundVideoCover} />}
+          <div className="flex flex-col gap-2">
+            <span className="text-[11px] font-medium text-[#6E6E73]">背景素材</span>
+            <BackgroundCover
+              label="图片"
+              filled={!!backgroundImage}
+              onPick={onPickBackgroundImage}
+              onRemove={onClearBackgroundImage}
+              cover={
+                <img
+                  src={previewUrl(backgroundImage)}
+                  alt=""
+                  className="h-[88px] w-full object-cover"
                 />
-                <p className="text-[10.5px] leading-relaxed text-[#86868B]">
-                  编辑器里只显示首帧，前台开屏时播放
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <BackgroundCover
-                  label="图片"
-                  filled={!!(backgroundImage || backgroundVideoCover)}
-                  onPick={onPickBackgroundImage}
-                  onRemove={onClearBackgroundImage}
-                  cover={
-                    <img
-                      src={previewUrl(backgroundVideoCover || backgroundImage)}
-                      alt=""
-                      className="h-[88px] w-full object-cover"
-                    />
-                  }
-                />
-                {backgroundVideo && (
-                  <p className="text-[10.5px] leading-relaxed text-[#86868B]">
-                    当前画布显示图片；切到「视频」可预览背景视频，保存的素材互不影响
-                  </p>
-                )}
-              </div>
-            )}
+              }
+            />
+            <BackgroundCover
+              label="视频"
+              filled={!!backgroundVideo}
+              onPick={onPickBackgroundVideo}
+              onRemove={onClearBackgroundVideo}
+              cover={<VideoThumb src={backgroundVideo} posterUrl={backgroundVideoCover} />}
+            />
+            <p className="text-[10.5px] leading-relaxed text-[#86868B]">
+              图片先显示；视频加载完成后自动覆盖。编辑器里视频只显示首帧。
+            </p>
           </div>
 
           {(backgroundImage || backgroundVideo) && (
@@ -1339,60 +1299,60 @@ function FilterSection({
     <div className="flex items-center justify-between">
       <span className="text-[11px] font-medium text-[#6E6E73]">画面调节</span>
       <Popover>
-        <Popover.Trigger className="h-6 px-2.5 rounded-md border border-[#E5E5EA] bg-white text-[11px] text-[#6E6E73] outline-none transition-colors hover:border-[#0071E3] hover:text-[#0071E3] data-[open]:border-[#0071E3] data-[open]:text-[#0071E3]">
-          调节
-        </Popover.Trigger>
-        <Popover.Content
-          placement="bottom right"
-          offset={6}
-          className="dark w-[232px] rounded-xl border border-white/10 bg-[#1C1C1E] text-[#F5F5F7] shadow-2xl p-0"
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="h-6 px-2.5 rounded-md border border-[#E5E5EA] bg-white text-[11px] text-[#6E6E73] outline-none transition-colors hover:border-[#0071E3] hover:text-[#0071E3] data-[state=open]:border-[#0071E3] data-[state=open]:text-[#0071E3]"
+          >
+            调节
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          side="bottom"
+          align="end"
+          className="w-[232px] border-white/10 bg-[#1C1C1E] p-3 text-[#F5F5F7]"
         >
-          <Popover.Dialog aria-label="画面调节" className="p-3 outline-none">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[#F5F5F7]">画面调节</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                isDisabled={isDefault}
-                onPress={reset}
-                className="h-6 min-w-0 px-1.5 text-[11px] text-[#0A84FF]"
-              >
-                重置
-              </Button>
-            </div>
-            <div className="space-y-2">
-              {CANVAS_FILTER_FIELDS.map((field) => (
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[12px] font-medium text-[#F5F5F7]">画面调节</span>
+            <button
+              type="button"
+              disabled={isDefault}
+              onClick={reset}
+              className="h-6 min-w-0 px-1.5 text-[11px] text-[#0A84FF] transition-colors hover:text-white disabled:opacity-40"
+            >
+              重置
+            </button>
+          </div>
+          <div className="space-y-2">
+            {CANVAS_FILTER_FIELDS.map((field) => (
+              <div key={field.key} className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-normal text-white/55">{field.label}</span>
+                  <span className="text-[11px] tabular-nums text-white/90">
+                    {Math.round(value[field.key])}{field.unit}
+                  </span>
+                </div>
                 <Slider
-                  key={field.key}
                   aria-label={field.label}
-                  minValue={field.min}
-                  maxValue={field.max}
+                  min={field.min}
+                  max={field.max}
                   step={1}
-                  value={Math.round(value[field.key])}
-                  onChange={(next) => {
-                    const updated = {
-                      ...value,
-                      [field.key]: Array.isArray(next) ? next[0] : next,
-                    };
-                    setValue(updated);
-                    emit(updated);
+                  value={[Math.round(value[field.key])]}
+                  onValueChange={(next) => {
+                    setValue({ ...value, [field.key]: next[0] });
+                    emit({ ...value, [field.key]: next[0] });
                   }}
-                  className="gap-1"
+                  className="py-1"
                 >
-                  <Label className="!text-[11px] !font-normal !text-white/55">{field.label}</Label>
-                  <Slider.Output className="!text-[11px] !font-normal tabular-nums !text-white/90">
-                    {Math.round(value[field.key])}
-                    {field.unit}
-                  </Slider.Output>
-                  <Slider.Track>
-                    <Slider.Fill />
-                    <Slider.Thumb />
-                  </Slider.Track>
+                  <SliderTrack className="bg-white/15">
+                    <SliderRange className="bg-[#0A84FF]" />
+                    <SliderThumb className="border-[#0A84FF] bg-white" />
+                  </SliderTrack>
                 </Slider>
-              ))}
-            </div>
-          </Popover.Dialog>
-        </Popover.Content>
+              </div>
+            ))}
+          </div>
+        </PopoverContent>
       </Popover>
     </div>
   );

@@ -28,4 +28,19 @@ public class BizAssetCollectUrlParam {
 
     @Schema(description = "深度搜索的站内链接层级：1 只扫入口页，2 再扫一层内链；默认2，最大5")
     private Integer deepDepth;
+
+    @Schema(description = "是否启用图片尺寸约束，仅 IMAGE 类型生效")
+    private Boolean imageSizeFilter;
+
+    @Schema(description = "宽度最小值（含），1 表示不限下限")
+    private Integer widthMin;
+
+    @Schema(description = "宽度最大值（含），不超过 6000")
+    private Integer widthMax;
+
+    @Schema(description = "高度最小值（含），1 表示不限下限")
+    private Integer heightMin;
+
+    @Schema(description = "高度最大值（含），不超过 6000")
+    private Integer heightMax;
 }

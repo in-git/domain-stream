@@ -6,8 +6,8 @@ import { authApi, type CaptchaResult } from '../../lib/snowyAuth';
 import { navigate } from '../../lib/router';
 
 const fieldClass =
-  'w-full h-14 rounded-app bg-app-card border border-app-border shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none focus:border-app-primary focus:outline-none focus:ring-4 focus:ring-app-primary/12 text-[15px] text-app-text placeholder:text-app-muted transition-all';
-const labelClass = 'block text-[13px] font-medium text-app-muted mb-2';
+  'w-full h-11 sm:h-14 rounded-app bg-app-card border border-app-border shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none focus:border-app-primary focus:outline-none focus:ring-4 focus:ring-app-primary/12 text-[14px] sm:text-[15px] text-app-text placeholder:text-app-muted transition-all';
+const labelClass = 'block text-[12px] sm:text-[13px] font-medium text-app-muted mb-1 sm:mb-2';
 
 export function RegisterView() {
   const [account, setAccount] = useState('');
@@ -79,19 +79,19 @@ export function RegisterView() {
           </button>
         }
       >
-        <div className="py-10 text-center space-y-6">
-          <div className="w-20 h-20 rounded-full bg-[#34C759]/10 text-[#34C759] flex items-center justify-center mx-auto">
-            <Check className="w-10 h-10" />
+        <div className="py-6 sm:py-10 text-center space-y-4 sm:space-y-6">
+          <div className="h-14 w-14 sm:h-20 sm:w-20 rounded-full bg-[#34C759]/10 text-[#34C759] flex items-center justify-center mx-auto">
+            <Check className="h-8 w-8 sm:h-10 sm:w-10" />
           </div>
           <div>
-            <p className="text-[18px] font-medium">欢迎加入，{nickname.trim()}</p>
-            <p className="mt-2 text-[13px] text-app-muted">你的账号已创建完成，请使用账号密码登录。</p>
+            <p className="text-[16px] sm:text-[18px] font-medium">欢迎加入，{nickname.trim()}</p>
+            <p className="mt-2 text-[12px] sm:text-[13px] text-app-muted">你的账号已创建完成，请使用账号密码登录。</p>
           </div>
           <motion.button
             type="button"
             whileTap={{ scale: 0.99 }}
             onClick={() => navigate('/login')}
-            className="w-full h-14 rounded-app bg-app-primary dark:bg-[#0A84FF] text-white text-[15px] font-medium hover:brightness-110 transition-all"
+            className="w-full h-10 sm:h-14 rounded-app bg-app-primary dark:bg-[#0A84FF] text-white text-[14px] sm:text-[15px] font-medium hover:brightness-110 transition-all"
           >
             立即登录
           </motion.button>
@@ -117,7 +117,7 @@ export function RegisterView() {
         </span>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-5">
         <div>
           <label htmlFor="register-account" className={labelClass}>
             账号
@@ -173,7 +173,7 @@ export function RegisterView() {
               type="button"
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? '隐藏密码' : '显示密码'}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-app text-app-muted hover:text-app-text dark:hover:text-white"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-app text-app-muted hover:text-app-text dark:hover:text-white sm:right-2.5 sm:w-9 sm:h-9"
             >
               {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
             </button>
@@ -213,7 +213,7 @@ export function RegisterView() {
                 type="button"
                 onClick={loadCaptcha}
                 title="点击刷新验证码"
-                className="h-14 shrink-0 rounded-app overflow-hidden border border-app-border dark:border-white/[0.1] bg-app-card flex items-center justify-center hover:opacity-80 transition-opacity"
+                className="h-11 sm:h-14 shrink-0 rounded-app overflow-hidden border border-app-border dark:border-white/[0.1] bg-app-card flex items-center justify-center hover:opacity-80 transition-opacity"
               >
                 <img src={captcha.validCodeBase64} alt="图形验证码" className="h-full w-auto object-contain" />
               </button>
@@ -221,7 +221,7 @@ export function RegisterView() {
                 type="button"
                 onClick={loadCaptcha}
                 aria-label="刷新验证码"
-                className="w-14 h-14 shrink-0 rounded-app border border-app-border dark:border-white/[0.1] flex items-center justify-center text-app-muted hover:text-app-text dark:hover:text-white"
+                className="w-11 h-11 sm:w-14 sm:h-14 shrink-0 rounded-app border border-app-border dark:border-white/[0.1] flex items-center justify-center text-app-muted hover:text-app-text dark:hover:text-white"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
@@ -230,7 +230,7 @@ export function RegisterView() {
         )}
 
         {error && (
-          <p role="alert" className="rounded-app bg-[#FF3B30]/8 border border-[#FF3B30]/20 px-4 py-3 text-[13px] text-[#D70015] dark:text-[#FF453A]">
+          <p role="alert" className="rounded-app bg-[#FF3B30]/8 border border-[#FF3B30]/20 px-3 py-2 text-[12px] text-[#D70015] dark:text-[#FF453A] sm:px-4 sm:py-3 sm:text-[13px]">
             {error}
           </p>
         )}
@@ -239,7 +239,7 @@ export function RegisterView() {
           type="submit"
           whileTap={{ scale: 0.99 }}
           disabled={submitting}
-          className="w-full h-14 rounded-app bg-app-primary dark:bg-[#0A84FF] text-white text-[15px] font-medium flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-60 transition-all"
+          className="w-full h-10 sm:h-14 rounded-app bg-app-primary dark:bg-[#0A84FF] text-white text-[14px] sm:text-[15px] font-medium flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-60 transition-all"
         >
           {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <ShieldCheck className="w-5 h-5" />}
           {submitting ? '正在注册...' : '创建账号'}

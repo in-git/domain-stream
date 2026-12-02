@@ -335,12 +335,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** 背景素材类型：优先用文档里保存的值，旧配置按「有视频即视频」兜底 */
-function readBackgroundKind(doc: Pick<CanvasDoc, 'backgroundKind' | 'backgroundVideo'>) {
-  if (doc.backgroundKind === 'image' || doc.backgroundKind === 'video') return doc.backgroundKind;
-  return (doc.backgroundVideo || '').trim() ? 'video' : 'image';
-}
-
 /** 组内所有节点 id（未编组时只有自己），用于整组选中 / 整组操作 */
 function groupIdsOf(nodes: CanvasNode[], id: string): string[] {
   const node = nodes.find((item) => item.id === id);
@@ -547,8 +541,6 @@ export function CanvasEditor({
     backgroundImage: string;
     backgroundVideo: string;
     backgroundVideoCover: string;
-    /** 背景素材类型：图片 / 视频，随文档一起保存，客户端按它渲染 */
-    backgroundKind: 'image' | 'video';
     backgroundMode: CanvasImageMode;
     backgroundFilter?: CanvasFilterParams;
     /** 画布视图交互开关：是否允许空格 + 拖动平移 */
@@ -560,17 +552,11 @@ export function CanvasEditor({
     backgroundImage: (value.backgroundImage || '').trim(),
     backgroundVideo: (value.backgroundVideo || '').trim(),
     backgroundVideoCover: (value.backgroundVideoCover || '').trim(),
-    backgroundKind: readBackgroundKind(value),
     backgroundMode: value.backgroundMode ?? 'cover',
     backgroundFilter: value.backgroundFilter,
     allowPan: value.allowPan !== false,
   });
   const backgroundSyncRef = useRef<(() => void) | null>(null);
-  /** 背景预览类型：图片 / 视频同时存在时只显示当前类型，并随文档保存 */
-  const [backgroundKind, setBackgroundKind] = useState<'image' | 'video'>(() =>
-    readBackgroundKind(value)
-  );
-  const backgroundKindRef = useRef<'image' | 'video'>(backgroundKind);
   /** 选中组件的交互开关变化时同步到 Editor 的 config（Leafer 每次交互都会实时合并 config） */
   const applyFlagsRef = useRef<((ids?: string[], refresh?: boolean) => void) | null>(null);
   const sizeBadgeRef = useRef<HTMLSpanElement | null>(null);
@@ -748,35 +734,6 @@ export function CanvasEditor({
     []
   );
 
-  /** 切换背景素材类型：只让画布显示对应的素材，并随文档保存，客户端开屏按它渲染 */
-  const setBackgroundPreviewKind = useCallback((kind: 'image' | 'video') => {
-    if (backgroundKindRef.current === kind) return;
-    backgroundKindRef.current = kind;
-    setBackgroundKind(kind);
-    metaRef.current = { ...metaRef.current, backgroundKind: kind };
-    backgroundSyncRef.current?.();
-    onChangeRef.current({ ...metaRef.current, nodes: nodesRef.current });
-  }, []);
-
-  // 素材增删后自动切到可用的那一类：新加视频默认预览视频，当前素材被删除则回退到另一类
-  const backgroundMaterialRef = useRef({
-    image: (value.backgroundImage || '').trim(),
-    video: (value.backgroundVideo || '').trim(),
-  });
-  useEffect(() => {
-    const image = (value.backgroundImage || '').trim();
-    const video = (value.backgroundVideo || '').trim();
-    const prev = backgroundMaterialRef.current;
-    backgroundMaterialRef.current = { image, video };
-    const current = backgroundKindRef.current;
-    let next = current;
-    if (current === 'video' && !video) next = image ? 'image' : 'video';
-    else if (current === 'image' && !image) next = video ? 'video' : 'image';
-    else if (!prev.video && video) next = 'video';
-    if (next !== current) setBackgroundPreviewKind(next);
-  }, [value.backgroundImage, value.backgroundVideo, setBackgroundPreviewKind]);
-
-
   /** 从 Leafer 元素读回几何与文案；没有变化就不写回，避免无意义刷新 */
   const syncFromCanvas = useCallback(() => {
     let changed = false;
@@ -819,7 +776,6 @@ export function CanvasEditor({
   // 外部换了文档（引用不同且不是自己刚抛出去的）：重置内部状态并重挂画布
   useEffect(() => {
     const meta = metaRef.current;
-    const incomingKind = readBackgroundKind(value);
     if (
       value.nodes === nodesRef.current &&
       value.width === meta.width &&
@@ -828,7 +784,6 @@ export function CanvasEditor({
       (value.backgroundImage || '').trim() === meta.backgroundImage &&
       (value.backgroundVideo || '').trim() === meta.backgroundVideo &&
       (value.backgroundVideoCover || '').trim() === meta.backgroundVideoCover &&
-      incomingKind === meta.backgroundKind &&
       (value.backgroundMode ?? 'cover') === meta.backgroundMode &&
       sameCanvasFilter(value.backgroundFilter, meta.backgroundFilter) &&
       (value.allowPan !== false) === meta.allowPan
@@ -842,15 +797,10 @@ export function CanvasEditor({
       backgroundImage: (value.backgroundImage || '').trim(),
       backgroundVideo: (value.backgroundVideo || '').trim(),
       backgroundVideoCover: (value.backgroundVideoCover || '').trim(),
-      backgroundKind: incomingKind,
       backgroundMode: value.backgroundMode ?? 'cover',
       backgroundFilter: value.backgroundFilter,
       allowPan: value.allowPan !== false,
     };
-    if (backgroundKindRef.current !== incomingKind) {
-      backgroundKindRef.current = incomingKind;
-      setBackgroundKind(incomingKind);
-    }
     nodesRef.current = value.nodes;
     setNodes(value.nodes);
     setSelectedIds([]);
@@ -1019,7 +969,7 @@ export function CanvasEditor({
 
     // 背景素材：始终压在所有节点下面，不可选中、不参与吸附
     // 用一层裁切框把素材限制在画布内：横向 / 纵向拉伸时会超出画布，溢出部分不该露出来
-    // 背景视频在编辑器里不播放，抽首帧当静态图铺进来，真实播放交给前台
+    // 图片先显示；视频在编辑器里不播放，封面 / 首帧加载完成后再替换图片
     const backgroundFrame = new Box({
       x: 0,
       y: 0,
@@ -1030,23 +980,19 @@ export function CanvasEditor({
       hittable: false,
     });
     let backgroundElement: LeaferImage | null = null;
-    /** 当前真正要渲染的素材类型：选中的那一类缺失时回退到另一类 */
-    const effectiveBackgroundKind = (): 'image' | 'video' | null => {
-      const image = (metaRef.current.backgroundImage || '').trim();
-      const video = (metaRef.current.backgroundVideo || '').trim();
-      if (backgroundKindRef.current === 'video') {
-        if (video) return 'video';
-        return image ? 'image' : null;
-      }
-      if (image) return 'image';
-      return video ? 'video' : null;
-    };
+    let backgroundLoadId = 0;
     const syncBackground = () => {
-      const { backgroundImage, backgroundVideo, backgroundMode } = metaRef.current;
+      const {
+        backgroundImage,
+        backgroundVideo,
+        backgroundVideoCover,
+        backgroundMode,
+      } = metaRef.current;
       const imageUrl = (backgroundImage || '').trim();
       const videoUrl = (backgroundVideo || '').trim();
-      const kind = effectiveBackgroundKind();
-      if (!kind) {
+      const coverUrl = (backgroundVideoCover || '').trim();
+      const loadId = ++backgroundLoadId;
+      if (!imageUrl && !videoUrl) {
         if (backgroundElement) {
           backgroundElement.remove();
           backgroundElement = null;
@@ -1067,10 +1013,9 @@ export function CanvasEditor({
         root.add(backgroundFrame, 0);
       }
       const element = backgroundElement;
+      const isCurrent = () => loadId === backgroundLoadId && backgroundElement === element;
       // 背景画面调节：与图片节点共用同一套滤镜（CSS filter 语法）
-      element.set({
-        filter: leaferFilter(metaRef.current.backgroundFilter),
-      });
+      element.set({ filter: leaferFilter(metaRef.current.backgroundFilter) });
       const canvas = { width: metaRef.current.width, height: metaRef.current.height };
       /** 按素材原始比例铺进画布，规则与前台 CSS 的 object-fit 一致 */
       const applyBox = (natural: CanvasSize) => {
@@ -1082,48 +1027,39 @@ export function CanvasEditor({
         element.set({ visible: true, ...imageBoxFor(backgroundMode, natural, canvas) });
       };
 
-      if (kind === 'video') {
-        const coverUrl = (metaRef.current.backgroundVideoCover || '').trim();
-        // 有视频封面（视频模块带入）直接用封面渲染，省去每次抽首帧
-        if (coverUrl) {
-          // 换素材期间先藏起来，避免上一张图残留在画布上
-          element.set({ visible: false });
-          void loadNaturalSize(previewUrl(coverUrl)).then((natural) => {
-            if (backgroundElement !== element) return;
-            if (effectiveBackgroundKind() !== 'video') return;
-            if (metaRef.current.backgroundVideo !== videoUrl) return;
-            element.set({ visible: true, url: previewUrl(coverUrl) });
-            applyBox(natural);
+      // 图片立即可见；视频封面 / 首帧异步就绪后再盖上来
+      if (imageUrl) {
+        element.set({ visible: true, url: previewUrl(imageUrl), x: 0, y: 0, ...canvas });
+        if (backgroundMode !== 'stretch') {
+          void loadNaturalSize(previewUrl(imageUrl)).then((natural) => {
+            if (!isCurrent() || metaRef.current.backgroundImage !== imageUrl) return;
+            element.set(imageBoxFor(backgroundMode, natural, canvas));
           });
-          return;
         }
-        // 换素材期间先藏起来，避免上一张图残留在画布上
-        element.set({ visible: false });
-        void loadVideoFrame(videoUrl).then((frame) => {
-          if (backgroundElement !== element) return;
-          if (effectiveBackgroundKind() !== 'video') return;
-          if (metaRef.current.backgroundVideo !== videoUrl) return;
-          // 抽帧失败（编码不支持 / 跨域）就只留画布底色，不影响其它编辑
-          if (!frame) {
-            element.set({ visible: false, url: '' });
-            return;
-          }
-          element.set({ url: frame.url });
-          applyBox({ width: frame.width, height: frame.height });
-        });
-        return;
+      } else {
+        element.set({ visible: false, url: '' });
       }
 
-      element.set({ visible: true, url: previewUrl(imageUrl) });
-      if (backgroundMode === 'stretch') {
-        element.set({ x: 0, y: 0, ...canvas });
+      if (!videoUrl) return;
+      const showVideo = (url: string, natural: CanvasSize) => {
+        if (!isCurrent() || metaRef.current.backgroundVideo !== videoUrl) return;
+        element.set({ url });
+        applyBox(natural);
+      };
+      // 有视频封面（视频模块带入）直接用封面渲染，省去每次抽首帧
+      if (coverUrl) {
+        void loadNaturalSize(previewUrl(coverUrl)).then((natural) =>
+          showVideo(previewUrl(coverUrl), natural)
+        );
         return;
       }
-      void loadNaturalSize(previewUrl(imageUrl)).then((natural) => {
-        if (backgroundElement !== element) return;
-        if (effectiveBackgroundKind() !== 'image') return;
-        if (metaRef.current.backgroundImage !== imageUrl) return;
-        element.set(imageBoxFor(backgroundMode, natural, canvas));
+      void loadVideoFrame(videoUrl).then((frame) => {
+        // 抽帧失败时保留已显示的图片；还没图片就只留画布底色
+        if (!frame) {
+          if (!imageUrl && isCurrent()) element.set({ visible: false, url: '' });
+          return;
+        }
+        showVideo(frame.url, { width: frame.width, height: frame.height });
       });
     };
     backgroundSyncRef.current = syncBackground;
@@ -2379,16 +2315,14 @@ export function CanvasEditor({
     setPickerOpen(true);
   }
 
-  /** 选画布背景图：结果写进画布配置而不是变成组件（与背景视频并存，视频优先渲染） */
+  /** 选画布背景图：结果写进画布配置而不是变成组件（与背景视频并存，图片先显示） */
   function pickBackgroundImage() {
     if (pickImage) {
       Promise
         .resolve(pickImage())
         .then((url) => {
           if (!url) return;
-          const stored = url.trim();
-          patchCanvas({ backgroundImage: stored, backgroundVideoCover: stored });
-          setBackgroundPreviewKind('image');
+          patchCanvas({ backgroundImage: url.trim() });
         })
         .catch(() => undefined);
       return;
@@ -2421,12 +2355,10 @@ export function CanvasEditor({
     // 背景：图 / 视频可以同时保留；换视频时清掉旧封面，避免继续显示上一个视频的帧
     if (target === 'background-video') {
       patchCanvas({ backgroundVideo: stored, backgroundVideoCover: '' });
-      setBackgroundPreviewKind('video');
       return;
     }
     if (target === 'background-image') {
-      patchCanvas({ backgroundImage: stored, backgroundVideoCover: stored });
-      setBackgroundPreviewKind('image');
+      patchCanvas({ backgroundImage: stored });
       return;
     }
     // SVG 组件：换图后不再关联内置图形，颜色由文件本身决定
@@ -2458,7 +2390,6 @@ export function CanvasEditor({
     backgroundImage: metaRef.current.backgroundImage,
     backgroundVideo: metaRef.current.backgroundVideo,
     backgroundVideoCover: metaRef.current.backgroundVideoCover,
-    backgroundKind,
     backgroundMode: metaRef.current.backgroundMode,
     backgroundFilter: metaRef.current.backgroundFilter,
     allowPan: metaRef.current.allowPan,
@@ -2501,10 +2432,9 @@ export function CanvasEditor({
     onCanvasPatch: patchCanvas,
     onFitView: () => resetViewRef.current?.(),
     onPickBackgroundImage: pickBackgroundImage,
-    onClearBackgroundImage: () => patchCanvas({ backgroundImage: '', backgroundVideoCover: '' }),
+    onClearBackgroundImage: () => patchCanvas({ backgroundImage: '' }),
     onPickBackgroundVideo: pickBackgroundVideo,
     onClearBackgroundVideo: () => patchCanvas({ backgroundVideo: '', backgroundVideoCover: '' }),
-    onBackgroundKindChange: setBackgroundPreviewKind,
   };
 
   const inspector =

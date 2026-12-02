@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronLeft } from 'lucide-react';
 import heroImage from '../../assets/images/video_hero_coast_1795019172940.jpg';
 import { navigate } from '../../lib/router';
 import { publicFileUrl, useSystemInfo } from '../../lib/systemInfo';
@@ -31,12 +31,13 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="inline-flex items-center gap-2 rounded-full bg-black/25 px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-black/40"
+            className="inline-flex items-center gap-1 text-[13px] font-medium text-app-primary sm:gap-2 sm:rounded-full sm:bg-black/25 sm:px-4 sm:py-2 sm:text-white sm:transition-colors sm:hover:bg-black/40"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4 sm:hidden" />
+            <ArrowLeft className="hidden h-4 w-4 sm:block" />
             返回首页
           </button>
-          <div className="flex items-center gap-3 text-white">
+          <div className="hidden items-center gap-3 text-white sm:flex">
             <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-app border border-white/25 bg-black/25 text-[17px] font-semibold">
               {logoUrl ? (
                 <img src={logoUrl} alt="Logo" className="h-full w-full object-contain" />
@@ -86,12 +87,12 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
               transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
               className="w-full"
             >
-              <div className="min-h-dvh rounded-none border-0 bg-white/95 px-6 pb-6 pt-24 shadow-none sm:min-h-0 sm:rounded-app sm:border sm:border-white/70 sm:px-10 sm:pb-10 sm:pt-24 sm:shadow-[0_32px_100px_rgba(2,8,20,0.35)] sm:backdrop-blur-2xl lg:px-11 lg:pb-11 lg:pt-10 dark:bg-[#111318]/95 sm:dark:border-app-border">
-                <div className="mb-8">
-                  <h1 className="text-[30px] font-semibold tracking-tight text-app-text">
+              <div className="min-h-dvh rounded-none border-0 bg-white/95 px-4 pb-4 pt-20 shadow-none sm:min-h-0 sm:rounded-app sm:border sm:border-white/70 sm:px-10 sm:pb-10 sm:pt-24 sm:shadow-[0_32px_100px_rgba(2,8,20,0.35)] sm:backdrop-blur-2xl lg:px-11 lg:pb-11 lg:pt-10 dark:bg-[#111318]/95 sm:dark:border-app-border">
+                <div className="mb-4 sm:mb-8">
+                  <h1 className="text-[20px] font-semibold tracking-tight text-app-text sm:text-[30px]">
                     {title}
                   </h1>
-                  <p className="mt-2 text-[14px] text-app-muted">{subtitle}</p>
+                  <p className="mt-1 text-[12px] text-app-muted sm:mt-2 sm:text-[14px]">{subtitle}</p>
                 </div>
                 {children}
               </div>
@@ -107,7 +108,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 16 }}
               transition={{ duration: 0.25, ease: 'easeOut' }}
-              className="fixed bottom-6 left-0 right-0 z-40 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full bg-black/60 px-6 py-3 text-center text-[14px] text-white shadow-lg backdrop-blur-md"
+              className="fixed bottom-4 left-0 right-0 z-40 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full bg-black/60 px-4 py-2 text-center text-[12px] text-white shadow-lg backdrop-blur-md sm:bottom-6 sm:px-6 sm:py-3 sm:text-[14px]"
             >
               {footer}
             </motion.div>

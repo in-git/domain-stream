@@ -2,14 +2,22 @@
  * 开屏设置弹窗
  * ------------------------------------------------------------------
  * 开屏不再区分「形式」：主体始终是 PC / 移动双画布编辑器（文本、图片、图形、HTML），
- * 背景素材在画布配置里选图片或视频，客户端按背景类型决定渲染视频还是组件。
- * 左侧只放整屏级别的设置：网页标题、开屏时间、开屏音频（背景是视频时隐藏）。
+ * 背景图片和视频可在画布配置里同时选择，图片先显示，视频加载完成后覆盖。
+ * 左侧只放整屏级别的设置：网页标题、开屏时间、开屏音频（仅图片背景时显示）。
  *
  * 弹窗外壳是手写模态框：打开文件选择器时不会卸载，否则选择器关不掉。
  * Leafer 画布用 React.lazy 懒加载。
  */
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
-import { Header, ListBox, Select } from '@heroui/react';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '../../../components/ui/select.tsx';
 import type { Orientation } from '@devicekit/devices';
 import {
   Check,
@@ -138,7 +146,7 @@ function MediaCard({
 interface SplashMaterialDialogProps {
   open: boolean;
   values: Record<string, string>;
-  /** 写入草稿；互斥清理由外层统一处理 */
+  /** 写入草稿 */
   onChange: (key: string, value: string) => void;
   onClose: () => void;
 }
@@ -223,14 +231,11 @@ export function SplashMaterialDialog({
   const audioName = audioFilled
     ? decodeURIComponent(audioValue.split('/').pop() || '') || '已设置'
     : '未设置';
-  // 没选图片背景时音频入口不出现
+  // 没选图片背景时音频入口不出现（视频封面不算图片背景）
   const splashCanvasDoc = parseSplashCanvas(values[SPLASH_CANVAS_KEY]);
   const hasBackgroundImage = Boolean(
     splashCanvasDoc &&
-      (splashCanvasDoc.pc.backgroundVideoCover ||
-        splashCanvasDoc.pc.backgroundImage ||
-        splashCanvasDoc.mobile.backgroundVideoCover ||
-        splashCanvasDoc.mobile.backgroundImage)
+      (splashCanvasDoc.pc.backgroundImage || splashCanvasDoc.mobile.backgroundImage)
   );
 
   const canvasPcSize = splashCanvasDoc?.pc ?? SPLASH_CANVAS_SIZES.pc;
@@ -400,35 +405,26 @@ export function SplashMaterialDialog({
                 <FieldBlock title="预览" subtitle="按设备尺寸弹出独立窗口">
                   <div className="flex flex-col gap-1.5">
                     <Select
-                      aria-label="预览设备"
-                      fullWidth
-                      selectedKey={previewPreset?.id ?? ''}
+                      value={previewPreset?.id || undefined}
+                      open={previewSelectOpen}
                       onOpenChange={setPreviewSelectOpen}
-                      onSelectionChange={(key) => setPreviewPresetId(String(key))}
+                      onValueChange={setPreviewPresetId}
                     >
-                      <Select.Trigger>
-                        <Select.Value />
-                        <Select.Indicator />
-                      </Select.Trigger>
-                      <Select.Popover>
-                        <ListBox>
-                          {previewGroups.map(({ group, presets }) => (
-                            <ListBox.Section key={group} id={group}>
-                              <Header>{group}</Header>
-                              {presets.map((preset) => (
-                                <ListBox.Item
-                                  key={preset.id}
-                                  id={preset.id}
-                                  textValue={previewLabel(preset)}
-                                >
-                                  {previewLabel(preset)}
-                                  <ListBox.ItemIndicator />
-                                </ListBox.Item>
-                              ))}
-                            </ListBox.Section>
-                          ))}
-                        </ListBox>
-                      </Select.Popover>
+                      <SelectTrigger aria-label="预览设备" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {previewGroups.map(({ group, presets: groupPresets }) => (
+                          <SelectGroup key={group}>
+                            <SelectLabel>{group}</SelectLabel>
+                            {groupPresets.map((preset) => (
+                              <SelectItem key={preset.id} value={preset.id}>
+                                {previewLabel(preset)}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ))}
+                      </SelectContent>
                     </Select>
                     <button
                       type="button"

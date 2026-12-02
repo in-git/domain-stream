@@ -295,9 +295,9 @@ export interface CanvasDoc extends CanvasSize {
   background: string;
   /** 背景图（后端存储路径），空表示只用纯色底 */
   backgroundImage?: string;
-  /** 背景视频（后端存储路径）；与背景图可同时存在，客户端按 backgroundKind 决定显示哪一类，编辑器里只取首帧做静态预览 */
+  /** 背景视频（后端存储路径）；与背景图可同时存在，视频就绪后覆盖图片，编辑器里只取首帧做静态预览 */
   backgroundVideo?: string;
-  /** 背景素材类型：图片 / 视频，客户端开屏按它渲染，旧配置缺省时有视频即视频 */
+  /** 旧版兼容字段：图片 / 视频同时存在时标记为图片，新客户端不再依赖它决定渲染 */
   backgroundKind?: 'image' | 'video';
   /** 背景视频封面（后端存储路径，来自视频模块记录）；编辑器与客户端渲染背景视频时作为 poster，免去抽帧 */
   backgroundVideoCover?: string;

@@ -26,6 +26,8 @@ import {
   type SplashOrientationDoc,
   type SplashTextNode,
 } from '../lib/splashCanvas';
+import { useSplashAudioDuration } from './GlobalSplashAudio.tsx';
+import { usePortrait } from '../lib/usePortrait.ts';
 
 const DEFAULT_SPLASH_DURATION = 1850;
 const MIN_MEDIA_DURATION = 2200;
@@ -74,25 +76,6 @@ function readPosition(raw: string | undefined, fallback: SplashPosition): Splash
   return fallback;
 }
 
-/** 开屏素材按屏幕方向取横屏或竖屏版本 */
-function usePortrait(): boolean {
-  const [portrait, setPortrait] = useState(
-    () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth
-  );
-  useEffect(() => {
-    function sync() {
-      setPortrait(window.innerHeight > window.innerWidth);
-    }
-    window.addEventListener('resize', sync);
-    window.addEventListener('orientationchange', sync);
-    return () => {
-      window.removeEventListener('resize', sync);
-      window.removeEventListener('orientationchange', sync);
-    };
-  }, []);
-  return portrait;
-}
-
 /** 用户第一次交互的事件：浏览器只允许在这些事件之后播放带声音的媒体 */
 const GESTURE_EVENTS = ['pointerdown', 'keydown', 'touchstart'] as const;
 
@@ -122,12 +105,14 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   // 配置真正加载成功后才展示旧版标题，避免加载期间先闪出未配置的标题
   const systemInfoLoaded = useSystemInfoLoaded();
   const [mediaDuration, setMediaDuration] = useState(0);
+  const globalAudioDuration = useSplashAudioDuration();
+  /** 视频与全局音频谁长取谁，开屏未配置时间时用于兜底计时 */
+  const splashMediaDuration = Math.max(mediaDuration, globalAudioDuration);
   const videoRef = useRef<HTMLVideoElement>(null);
-  /** 画布背景视频（封面模式下的动态背景），与开屏音频互斥 */
+  /** 画布背景视频：与背景图可同时存在，加载完成后覆盖在图片上 */
   const backgroundVideoRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
   const portrait = usePortrait();
-  // 开屏不再有「形式」开关：画布配了背景视频就播视频，否则渲染画布组件；
+  // 开屏不再有「形式」开关：画布配了背景视频就提前加载，配了图片就先显示图片；
   // 完全没有画布文档的旧配置才回退到「有视频播视频，否则整屏图片」
   const canvasDoc = parseSplashCanvas(config.splashCanvas);
   const canvas = canvasDoc ? (portrait ? canvasDoc.mobile : canvasDoc.pc) : null;
@@ -136,11 +121,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
     canvas?.nodes.find(
       (node): node is SplashTextNode => node.type === 'text' && node.fixed === 'skip'
     ) ?? null;
-  // 只按后台 backgroundKind 渲染：选了图片就不播视频；旧配置没写 kind 时有视频即视频
-  const backgroundVideoUrl =
-    canvas?.backgroundVideo && canvas.backgroundKind !== 'image'
-      ? publicFileUrl(canvas.backgroundVideo)
-      : '';
+  const backgroundVideoUrl = canvas?.backgroundVideo
+    ? publicFileUrl(canvas.backgroundVideo)
+    : '';
 
   // 兼容旧配置与单方向配置：缺哪个方向就沿用另一个方向的素材
   const rawLandscapeVideo = publicFileUrl(config.splashVideoLandscapeUrl || config.splashVideoUrl);
@@ -185,6 +168,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
     portrait ? config.splashImagePortraitUrl || config.splashImageLandscapeUrl : config.splashImageLandscapeUrl
   );
   const [backgroundLoaded, setBackgroundLoaded] = useState(false);
+  /** 视频可播放后才盖住图片；用地址标识就绪状态，换素材时自动退回图片 */
+  const [readyBackgroundVideoUrl, setReadyBackgroundVideoUrl] = useState('');
+  const backgroundVideoReady = !!backgroundVideoUrl && readyBackgroundVideoUrl === backgroundVideoUrl;
 
   // 提前发起大图请求，不等 React 渲染完 <img> 才开始下载
   useEffect(() => {
@@ -247,9 +233,6 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           ...(skipSize ? { fontSize: `${skipSize}px` } : {}),
         }
       : undefined;
-  // 音频只在图片背景下播放：视频开屏（旧配置）和画布背景视频都自带声音，不叠加音频
-  const audioUrl =
-    videoUrl || backgroundVideoUrl ? '' : publicFileUrl(config.splashAudioUrl);
   // 后台「开屏时间」优先；未配置时按素材时长（限制在合理区间），再退回默认值
   const configuredSeconds = Number((config.splashDuration || '').trim());
   const configuredDuration =
@@ -277,19 +260,18 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       // 后端给了开屏时间就严格按它走，不再二次夹取
       configuredDuration
         ? configuredDuration
-        : mediaDuration
-          ? Math.min(Math.max(mediaDuration, MIN_MEDIA_DURATION), MAX_MEDIA_DURATION)
+        : splashMediaDuration
+          ? Math.min(Math.max(splashMediaDuration, MIN_MEDIA_DURATION), MAX_MEDIA_DURATION)
           : DEFAULT_SPLASH_DURATION
     );
-  }, [configSettled, configuredDuration, mediaDuration, runDuration]);
+  }, [configSettled, configuredDuration, splashMediaDuration, runDuration]);
 
   useEffect(() => {
     if (!runDuration) return;
     const done = window.setTimeout(() => {
-      // 开屏结束立刻停掉媒体，否则淡出的 0.5s 里音频 / 视频还会继续响
+      // 开屏结束立刻停掉视频，音频由全局播放器继续播放
       videoRef.current?.pause();
       backgroundVideoRef.current?.pause();
-      audioRef.current?.pause();
       onComplete();
     }, runDuration);
 
@@ -322,22 +304,6 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
     };
   }, [videoUrl]);
 
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    let stopGesture = () => {};
-    void audio.play().catch(() => {
-      // 被拦截时等用户第一次交互再补播，否则音频永远不会响
-      stopGesture = resumeAfterGesture(() => {
-        void audio.play().catch(() => {});
-      });
-    });
-    return () => {
-      stopGesture();
-      audio.pause();
-    };
-  }, [audioUrl]);
-
   /** 画布背景视频：带声音自动播放，被拦截就静音保画面，用户首次交互后恢复声音 */
   useEffect(() => {
     const video = backgroundVideoRef.current;
@@ -362,7 +328,6 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
     return () => {
       videoRef.current?.pause();
       backgroundVideoRef.current?.pause();
-      audioRef.current?.pause();
     };
   }, []);
 
@@ -415,16 +380,6 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           aria-hidden="true"
         />
       )}
-      {audioUrl && (
-        <audio
-          ref={audioRef}
-          src={audioUrl}
-          autoPlay
-          onLoadedMetadata={handleMediaMetadata}
-          className="hidden"
-        />
-      )}
-
       {/* Subtle Apple-grade radial ambient illumination behind emblem */}
       {!hasVisualMedia && !canvas && (
         <motion.div
@@ -448,64 +403,74 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
                 : 'hidden',
           }}
         >
-          {/* 按后台 backgroundKind 渲染背景图 / 背景视频，两者共用铺法与滤镜 */}
-          {backgroundVideoUrl ? (
+          {/* 图片和视频可同时存在：先显示图片，视频可播放后再盖上去；两者共用铺法与滤镜 */}
+          {(canvas.backgroundImage || backgroundVideoUrl) && (
             <div className="absolute inset-0 overflow-hidden">
-              <video
-                ref={backgroundVideoRef}
-                src={backgroundVideoUrl}
-                poster={canvas.backgroundVideoCover ? publicFileUrl(canvas.backgroundVideoCover) : undefined}
-                autoPlay
-                muted
-                loop
-                playsInline
-                style={backgroundMediaStyle(
-                  canvas.backgroundMode,
-                  canvas.backgroundFilter
-                )}
-                aria-hidden="true"
-              />
-            </div>
-          ) : canvas.backgroundImage ? (
-            <div className="absolute inset-0 overflow-hidden">
-              {canvasBackgroundThumb && canvasBackgroundThumb !== canvasBackgroundUrl && (
-                <div
-                  className="pointer-events-none absolute inset-0"
-                  style={{ filter: 'blur(18px)', transform: 'scale(1.06)' }}
-                  aria-hidden="true"
-                >
+              {canvas.backgroundImage && (
+                <>
+                  {canvasBackgroundThumb && canvasBackgroundThumb !== canvasBackgroundUrl && (
+                    <div
+                      className="pointer-events-none absolute inset-0"
+                      style={{ filter: 'blur(18px)', transform: 'scale(1.06)' }}
+                      aria-hidden="true"
+                    >
+                      <img
+                        src={canvasBackgroundThumb}
+                        alt=""
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                        }}
+                        style={backgroundMediaStyle(
+                          canvas.backgroundMode,
+                          canvas.backgroundFilter
+                        )}
+                      />
+                    </div>
+                  )}
                   <img
-                    src={canvasBackgroundThumb}
+                    src={canvasBackgroundUrl}
+                    srcSet={canvasBackgroundSrcSet}
                     alt=""
-                    onError={(event) => {
-                      event.currentTarget.style.display = 'none';
+                    aria-hidden="true"
+                    decoding="async"
+                    onLoad={() => setBackgroundLoaded(true)}
+                    onError={() => setBackgroundLoaded(true)}
+                    style={{
+                      ...backgroundMediaStyle(
+                        canvas.backgroundMode,
+                        canvas.backgroundFilter
+                      ),
+                      opacity: backgroundLoaded ? 1 : 0,
+                      transition: 'opacity 260ms ease',
                     }}
-                    style={backgroundMediaStyle(
+                  />
+                </>
+              )}
+              {backgroundVideoUrl && (
+                <video
+                  ref={backgroundVideoRef}
+                  src={backgroundVideoUrl}
+                  poster={canvas.backgroundVideoCover ? publicFileUrl(canvas.backgroundVideoCover) : undefined}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="auto"
+                  onCanPlay={() => setReadyBackgroundVideoUrl(backgroundVideoUrl)}
+                  onLoadedData={() => setReadyBackgroundVideoUrl(backgroundVideoUrl)}
+                  style={{
+                    ...backgroundMediaStyle(
                       canvas.backgroundMode,
                       canvas.backgroundFilter
-                    )}
-                  />
-                </div>
+                    ),
+                    opacity: backgroundVideoReady ? 1 : 0,
+                    transition: 'opacity 260ms ease',
+                  }}
+                  aria-hidden="true"
+                />
               )}
-              <img
-                src={canvasBackgroundUrl}
-                srcSet={canvasBackgroundSrcSet}
-                alt=""
-                aria-hidden="true"
-                decoding="async"
-                onLoad={() => setBackgroundLoaded(true)}
-                onError={() => setBackgroundLoaded(true)}
-                style={{
-                  ...backgroundMediaStyle(
-                    canvas.backgroundMode,
-                    canvas.backgroundFilter
-                  ),
-                  opacity: backgroundLoaded ? 1 : 0,
-                  transition: 'opacity 260ms ease',
-                }}
-              />
             </div>
-          ) : null}
+          )}
           {canvas.nodes
             .filter((node) => {
               if (node.visible === false) return false;
@@ -549,28 +514,22 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       )}
 
       {/* Discreet skip control */}
-      <motion.button
+      <button
         type="button"
         onClick={() => {
           videoRef.current?.pause();
           backgroundVideoRef.current?.pause();
-          audioRef.current?.pause();
           onComplete();
         }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 0.65 }}
-        whileHover={{ opacity: 1 }}
-        whileTap={{ scale: 0.96 }}
-        transition={{ delay: 0.45 }}
         style={skipStyle}
         className={
           skipNodeStyle
-            ? 'absolute z-20 flex items-center justify-center p-0 text-app-subtle transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] rounded-app'
-            : `absolute z-20 top-5 left-5 px-4 py-2 min-h-[44px] text-xs font-medium text-app-subtle hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] rounded-app`
+            ? 'absolute z-20 flex items-center justify-center p-0 text-app-subtle'
+            : `absolute z-20 top-5 left-5 px-4 py-2 min-h-[44px] text-xs font-medium text-app-subtle rounded-app`
         }
       >
         {skipText || skipNode?.text || '跳过开屏'}
-      </motion.button>
+      </button>
     </motion.div>
   );
 }

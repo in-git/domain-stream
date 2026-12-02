@@ -337,7 +337,7 @@ export default function ConfigView() {
   const advancedFields = useMemo(
     () =>
       basicFields.filter((field) =>
-        ['clientUrl', 'cmsUrl', 'adminUrl', 'icpNo', 'policeNo'].includes(field.key)
+        ['icpNo', 'policeNo'].includes(field.key)
       ),
     [basicFields]
   );

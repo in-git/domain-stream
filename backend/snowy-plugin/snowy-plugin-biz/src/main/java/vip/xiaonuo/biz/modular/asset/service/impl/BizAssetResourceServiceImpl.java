@@ -13,8 +13,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.annotation.Resource;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -46,6 +49,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +92,10 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
 
     /** 深度搜索最多扫描页面数，作为层数之外的兜底上限 */
     private static final int MAX_DEEP_PAGES = 100;
+
+    /** 图片尺寸滑动条边界，与前端保持一致，最大不超过 6000 像素 */
+    private static final int IMAGE_SIZE_MIN = 1;
+    private static final int IMAGE_SIZE_MAX = 6000;
 
     /** 页面中需要继续跟踪的链接 */
     private static final Pattern HREF_PATTERN = Pattern.compile(
@@ -382,9 +390,10 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
     public String collectUrl(BizAssetCollectUrlParam param) {
         String url = validateCollectUrl(param);
         String type = normalizeCollectType(param.getType());
+        ImageSizeConstraint sizeConstraint = resolveImageSizeConstraint(param, type);
         HttpFetchResult fetched = fetchUrl(url, 60000);
         if (!isHtml(fetched)) {
-            BizAssetResourceVo vo = saveCollected(url, type, param.getName(), url, fetched);
+            BizAssetResourceVo vo = saveCollected(url, type, param.getName(), url, fetched, sizeConstraint);
             return "采集完成：" + vo.getTitle() + "（" + type + "），已登记到素材资源库，可在列表中手动加入素材中心";
         }
 
@@ -400,7 +409,7 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         int success = 0;
         for (String mediaUrl : mediaUrls) {
             try {
-                saveCollected(mediaUrl, type, null, url, null);
+                saveCollected(mediaUrl, type, null, url, null, sizeConstraint);
                 success++;
             } catch (Exception e) {
                 log.warn("网页资源采集失败：{}，{}", mediaUrl, e.getMessage());
@@ -418,6 +427,7 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         try {
             String url = validateCollectUrl(param);
             String type = normalizeCollectType(param.getType());
+            ImageSizeConstraint sizeConstraint = resolveImageSizeConstraint(param, type);
             HttpFetchResult fetched = fetchUrl(url, 60000);
             boolean htmlPage = isHtml(fetched);
             boolean deep = isDeepSearch(param);
@@ -446,7 +456,7 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
                 String mediaUrl = mediaUrls.get(i);
                 try {
                     BizAssetResourceVo vo = saveCollected(mediaUrl, type, null, url,
-                            htmlPage ? null : fetched);
+                            htmlPage ? null : fetched, sizeConstraint);
                     success++;
                     emit(emitter, "progress", i + 1, mediaUrls.size(), "已采集：" + vo.getTitle(), vo);
                 } catch (Exception e) {
@@ -635,6 +645,109 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         return Math.min(depth, MAX_DEEP_DEPTH);
     }
 
+    /** 图片尺寸约束仅对 IMAGE 生效，宽高各用最小/最大值限定，需同时满足 */
+    private ImageSizeConstraint resolveImageSizeConstraint(BizAssetCollectUrlParam param, String type) {
+        if (!"IMAGE".equals(type) || param == null || !Boolean.TRUE.equals(param.getImageSizeFilter())) {
+            return null;
+        }
+        ImageSizeRange width = parseImageSizeRange(param.getWidthMin(), param.getWidthMax(), "宽度");
+        ImageSizeRange height = parseImageSizeRange(param.getHeightMin(), param.getHeightMax(), "高度");
+        return new ImageSizeConstraint(width, height);
+    }
+
+    private ImageSizeRange parseImageSizeRange(Integer min, Integer max, String label) {
+        int lower = min == null ? IMAGE_SIZE_MIN : min;
+        int upper = max == null ? IMAGE_SIZE_MAX : max;
+        if (lower < IMAGE_SIZE_MIN || lower > IMAGE_SIZE_MAX
+                || upper < IMAGE_SIZE_MIN || upper > IMAGE_SIZE_MAX) {
+            throw new CommonException(label + "范围需在 " + IMAGE_SIZE_MIN + "–" + IMAGE_SIZE_MAX + "px 之间");
+        }
+        if (lower > upper) {
+            throw new CommonException(label + "最小值不能大于最大值");
+        }
+        return new ImageSizeRange(lower, upper, label);
+    }
+
+    /** 读取图片真实尺寸：优先 ImageIO，WebP 额外走容器头解析，避免依赖解码器 */
+    private int[] readImageSize(byte[] bytes, String suffix) {
+        if ("webp".equalsIgnoreCase(StrUtil.blankToDefault(suffix, ""))) {
+            int[] webpSize = readWebpSize(bytes);
+            if (webpSize != null) return webpSize;
+        }
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            if (input == null) return null;
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            while (readers.hasNext()) {
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    int width = reader.getWidth(0);
+                    int height = reader.getHeight(0);
+                    if (width > 0 && height > 0) return new int[]{width, height};
+                } catch (Exception ignored) {
+                    // 当前读取器不支持该格式时继续尝试下一个
+                } finally {
+                    reader.dispose();
+                }
+            }
+        } catch (Exception ignored) {
+            // 无法识别的图片格式返回空，由调用方按不符合约束处理
+        }
+        return null;
+    }
+
+    private int[] readWebpSize(byte[] bytes) {
+        if (bytes.length < 20
+                || !"RIFF".equals(new String(bytes, 0, 4, StandardCharsets.US_ASCII))
+                || !"WEBP".equals(new String(bytes, 8, 4, StandardCharsets.US_ASCII))) {
+            return null;
+        }
+        int offset = 12;
+        while (offset + 8 <= bytes.length) {
+            String chunk = new String(bytes, offset, 4, StandardCharsets.US_ASCII);
+            long chunkSize = readLittleEndianInt32(bytes, offset + 4);
+            int dataOffset = offset + 8;
+            if (chunkSize < 0 || chunkSize > bytes.length - dataOffset) break;
+            int size = (int) chunkSize;
+            int[] dimensions = parseWebpChunk(bytes, chunk, dataOffset, size);
+            if (dimensions != null) return dimensions;
+            offset = dataOffset + size + (size & 1);
+        }
+        return null;
+    }
+
+    private int[] parseWebpChunk(byte[] bytes, String chunk, int offset, int size) {
+        if ("VP8X".equals(chunk) && size >= 10) {
+            int width = readLittleEndian24(bytes, offset + 4) + 1;
+            int height = readLittleEndian24(bytes, offset + 7) + 1;
+            return new int[]{width, height};
+        }
+        if ("VP8 ".equals(chunk) && size >= 10) {
+            int width = (bytes[offset + 6] & 0xff) | ((bytes[offset + 7] & 0xff) << 8);
+            int height = (bytes[offset + 8] & 0xff) | ((bytes[offset + 9] & 0xff) << 8);
+            return new int[]{width & 0x3fff, height & 0x3fff};
+        }
+        if ("VP8L".equals(chunk) && size >= 5 && (bytes[offset] & 0xff) == 0x2f) {
+            int b1 = bytes[offset + 1] & 0xff;
+            int b2 = bytes[offset + 2] & 0xff;
+            int b3 = bytes[offset + 3] & 0xff;
+            int b4 = bytes[offset + 4] & 0xff;
+            int width = 1 + ((b2 & 0x3f) << 8 | b1);
+            int height = 1 + ((b4 & 0x0f) << 10 | (b3 << 2) | ((b2 & 0xc0) >> 6));
+            return new int[]{width, height};
+        }
+        return null;
+    }
+
+    private int readLittleEndian24(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xff) | ((bytes[offset + 1] & 0xff) << 8) | ((bytes[offset + 2] & 0xff) << 16);
+    }
+
+    private long readLittleEndianInt32(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xffL) | ((bytes[offset + 1] & 0xffL) << 8)
+                | ((bytes[offset + 2] & 0xffL) << 16) | ((bytes[offset + 3] & 0xffL) << 24);
+    }
+
     /**
      * 深度搜索：从入口页开始，只跟踪入口站点的内链，按层级广度优先抓取。
      * 层级 1 只扫入口页；层级 2 再扫入口页的一层站内链接，以此类推。
@@ -792,7 +905,7 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
     }
 
     private BizAssetResourceVo saveCollected(String url, String type, String customName, String homepage,
-                                              HttpFetchResult prefetched) {
+                                              HttpFetchResult prefetched, ImageSizeConstraint sizeConstraint) {
         HttpFetchResult fetched = prefetched == null ? fetchUrl(url, 60000) : prefetched;
         byte[] bytes = fetched.bytes;
         String responseContentType = fetched.contentType;
@@ -808,6 +921,13 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         }
 
         String suffix = resolveSuffix(url, responseContentType, type);
+        if (sizeConstraint != null) {
+            int[] size = readImageSize(bytes, suffix);
+            if (size == null || !sizeConstraint.matches(size[0], size[1])) {
+                String actual = size == null ? "未知" : size[0] + "×" + size[1];
+                throw new CommonException("图片尺寸 " + actual + " 不符合采集约束（" + sizeConstraint.describe() + "）");
+            }
+        }
         String title = StrUtil.blankToDefault(StrUtil.trim(customName), titleFromAssetUrl(url));
         // 按规范资源标识去重：同一张 Bing 图的 w=3840 / w=480 地址应视为同一条
         String sourceKey = "url:" + md5Hex(canonicalMediaKey(url));
@@ -892,6 +1012,52 @@ public class BizAssetResourceServiceImpl implements BizAssetResourceService {
         event.setMessage(message);
         event.setResource(resource);
         emitter.accept(event);
+    }
+
+    /** 图片尺寸约束：宽度和高度范围同时满足才允许采集 */
+    private static class ImageSizeConstraint {
+        private final ImageSizeRange width;
+        private final ImageSizeRange height;
+
+        private ImageSizeConstraint(ImageSizeRange width, ImageSizeRange height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        private boolean matches(int actualWidth, int actualHeight) {
+            return (width == null || width.matches(actualWidth))
+                    && (height == null || height.matches(actualHeight));
+        }
+
+        private String describe() {
+            List<String> parts = new ArrayList<>();
+            if (width != null) parts.add(width.describe());
+            if (height != null) parts.add(height.describe());
+            return String.join(" 且 ", parts);
+        }
+    }
+
+    /** 单个维度的最小/最大范围，等于滑动条两个端点 */
+    private static class ImageSizeRange {
+        private final int min;
+        private final int max;
+        private final String label;
+
+        private ImageSizeRange(int min, int max, String label) {
+            this.min = min;
+            this.max = max;
+            this.label = label;
+        }
+
+        private boolean matches(int actual) {
+            return actual >= min && actual <= max;
+        }
+
+        private String describe() {
+            if (min == max) return label + "等于 " + min + "px";
+            if (min <= IMAGE_SIZE_MIN) return label + "不大于 " + max + "px";
+            return label + " " + min + "–" + max + "px";
+        }
     }
 
     /** 深度搜索结果：资源地址 + 实际扫描的页面数 */

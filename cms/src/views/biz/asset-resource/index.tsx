@@ -11,8 +11,6 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import {
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   CircleStop,
   Image as ImageIcon,
@@ -26,9 +24,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { assetResourceApi, proxyUrl, type AssetResource } from '../../../lib/assetResource.ts';
+import {
+  assetResourceApi,
+  proxyUrl,
+  type AssetCollectUrlPayload,
+  type AssetResource,
+} from '../../../lib/assetResource.ts';
 import { businessDictApi } from '../../../lib/dict.ts';
 import ManagedOptionTabs from '../../../components/ManagedOptionTabs.tsx';
+import ListPagination from '../../../components/ListPagination.tsx';
+import DualRangeSliderField from '../../../components/DualRangeSliderField.tsx';
 import DictItemsManageDialog from '../../../components/DictItemsManageDialog.tsx';
 import { categoryApi, type BizCategory } from '../../../lib/category.ts';
 import type { DevFile } from '../../../lib/fileCenter.ts';
@@ -41,6 +46,88 @@ const PAGE_SIZE = 20;
 
 type ViewMode = 'grid' | 'list';
 type CollectPhase = 'idle' | 'running' | 'done' | 'error';
+type ImageSizeRange = [number, number];
+type CollectPreviewState = {
+  status: 'idle' | 'loading' | 'done' | 'error';
+  url: string;
+  width?: number;
+  height?: number;
+};
+
+/** 图片尺寸滑动条边界：默认即当前最小值/最大值 */
+const IMAGE_SIZE_MIN = 1;
+const IMAGE_SIZE_MAX = 6000;
+
+/** 尺寸约束预览框的可用绘制区域（预览容器 h-44、p-2、border 后留出余量） */
+const SIZE_PREVIEW_MAX_W = 290;
+const SIZE_PREVIEW_MAX_H = 150;
+
+/** 按约束尺寸等比缩放出预览框的渲染尺寸 */
+function calcSizePreviewBox(width: number, height: number) {
+  const scale = Math.min(SIZE_PREVIEW_MAX_W / width, SIZE_PREVIEW_MAX_H / height);
+  return {
+    width: Math.max(2, Math.round(width * scale)),
+    height: Math.max(2, Math.round(height * scale)),
+  };
+}
+
+/** 采集规则本地缓存：只保存表单输入，不保存预览与采集结果 */
+const COLLECT_RULE_KEY = 'asset-resource:collect-rule';
+
+type CollectRule = {
+  url: string;
+  type: string;
+  deepSearch: boolean;
+  deepDepth: number;
+  imageSizeFilterEnabled: boolean;
+  widthRange: ImageSizeRange;
+  heightRange: ImageSizeRange;
+};
+
+function readStoredRange(raw: unknown): ImageSizeRange | null {
+  if (!Array.isArray(raw) || raw.length !== 2) return null;
+  const [min, max] = raw;
+  if (typeof min !== 'number' || typeof max !== 'number'
+      || !Number.isInteger(min) || !Number.isInteger(max)
+      || min < IMAGE_SIZE_MIN || max > IMAGE_SIZE_MAX || min > max) return null;
+  return [min, max];
+}
+
+function readCollectRule(): Partial<CollectRule> {
+  try {
+    const raw = localStorage.getItem(COLLECT_RULE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<CollectRule>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: Partial<CollectRule> = {};
+    if (typeof parsed.url === 'string') result.url = parsed.url;
+    if (typeof parsed.type === 'string') result.type = parsed.type;
+    if (typeof parsed.deepSearch === 'boolean') result.deepSearch = parsed.deepSearch;
+    if (typeof parsed.imageSizeFilterEnabled === 'boolean') {
+      result.imageSizeFilterEnabled = parsed.imageSizeFilterEnabled;
+    }
+    if (typeof parsed.deepDepth === 'number' && Number.isInteger(parsed.deepDepth)) {
+      result.deepDepth = Math.min(5, Math.max(1, parsed.deepDepth));
+    }
+    const width = readStoredRange(parsed.widthRange);
+    if (width) result.widthRange = width;
+    const height = readStoredRange(parsed.heightRange);
+    if (height) result.heightRange = height;
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeCollectRule(rule: CollectRule): void {
+  try {
+    localStorage.setItem(COLLECT_RULE_KEY, JSON.stringify(rule));
+  } catch {
+    // ignore
+  }
+}
+
+const STORED_COLLECT_RULE = readCollectRule();
 
 /** 资源类型兜底选项：业务字典 ASSET_TYPE 未配置时使用 */
 const TYPE_OPTIONS = [
@@ -132,10 +219,37 @@ export default function AssetResourceView() {
   const [collecting, setCollecting] = useState(false);
   const collectAbortRef = useRef<AbortController | null>(null);
   const [collectUrlOpen, setCollectUrlOpen] = useState(false);
-  const [collectUrl, setCollectUrl] = useState('');
-  const [collectType, setCollectType] = useState('IMAGE');
-  const [deepSearch, setDeepSearch] = useState(false);
-  const [deepDepth, setDeepDepth] = useState(2);
+  const [collectUrl, setCollectUrl] = useState(STORED_COLLECT_RULE.url ?? '');
+  const [collectType, setCollectType] = useState(STORED_COLLECT_RULE.type ?? 'IMAGE');
+  const [deepSearch, setDeepSearch] = useState(STORED_COLLECT_RULE.deepSearch ?? false);
+  const [deepDepth, setDeepDepth] = useState(STORED_COLLECT_RULE.deepDepth ?? 2);
+  const [imageSizeFilterEnabled, setImageSizeFilterEnabled] = useState(
+    STORED_COLLECT_RULE.imageSizeFilterEnabled ?? false
+  );
+  const [widthRange, setWidthRange] = useState<ImageSizeRange>(
+    STORED_COLLECT_RULE.widthRange ?? [IMAGE_SIZE_MIN, IMAGE_SIZE_MAX]
+  );
+  const [heightRange, setHeightRange] = useState<ImageSizeRange>(
+    STORED_COLLECT_RULE.heightRange ?? [IMAGE_SIZE_MIN, IMAGE_SIZE_MAX]
+  );
+  const [collectPreview, setCollectPreview] = useState<CollectPreviewState>({ status: 'idle', url: '' });
+
+  const sizeConstraintPreview = collectType === 'IMAGE' && imageSizeFilterEnabled;
+  const sizePreviewBox = sizeConstraintPreview
+    ? calcSizePreviewBox(widthRange[0], heightRange[0])
+    : null;
+
+  useEffect(() => {
+    writeCollectRule({
+      url: collectUrl,
+      type: collectType,
+      deepSearch,
+      deepDepth,
+      imageSizeFilterEnabled,
+      widthRange,
+      heightRange,
+    });
+  }, [collectUrl, collectType, deepSearch, deepDepth, imageSizeFilterEnabled, widthRange, heightRange]);
 
   const [collectPanelOpen, setCollectPanelOpen] = useState(false);
   const [collectPanelCollapsed, setCollectPanelCollapsed] = useState(false);
@@ -154,7 +268,6 @@ export default function AssetResourceView() {
 
   const [items, setItems] = useState<AssetResource[]>([]);
   const [total, setTotal] = useState(0);
-  const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -206,7 +319,6 @@ export default function AssetResourceView() {
       });
       setItems(data.records || []);
       setTotal(Number(data.total || 0));
-      setPages(Math.max(1, Number(data.pages || 1)));
       setSelected(new Set());
       setImageFailed(new Set());
     } catch (err) {
@@ -268,6 +380,37 @@ export default function AssetResourceView() {
     };
   }, [search]);
 
+  /** 采集弹窗输入图片直链时，防抖加载缩略图并读取真实尺寸 */
+  useEffect(() => {
+    if (!collectUrlOpen || collectType !== 'IMAGE') {
+      setCollectPreview({ status: 'idle', url: '' });
+      return;
+    }
+    const url = collectUrl.trim();
+    if (!/^https?:\/\//i.test(url)) {
+      setCollectPreview({ status: 'idle', url });
+      return;
+    }
+    let alive = true;
+    setCollectPreview({ status: 'loading', url });
+    const image = new Image();
+    image.referrerPolicy = 'no-referrer';
+    image.onload = () => {
+      if (alive) setCollectPreview({ status: 'done', url, width: image.naturalWidth, height: image.naturalHeight });
+    };
+    image.onerror = () => {
+      if (alive) setCollectPreview({ status: 'error', url });
+    };
+    const timer = window.setTimeout(() => { image.src = url; }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+      image.removeAttribute('src');
+    };
+  }, [collectUrl, collectType, collectUrlOpen]);
+
   /** 当前页的图片 / 视频逐个测量分辨率，失败时回退远程直链再试一次 */
   useEffect(() => {
     const targets = items.filter(
@@ -300,8 +443,6 @@ export default function AssetResourceView() {
     };
   }, [items]);
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const currentPage = Math.min(page, totalPages);
   const allPageSelected = items.length > 0 && items.every((item) => selected.has(item.id));
   const somePageSelected = items.some((item) => selected.has(item.id));
 
@@ -342,6 +483,29 @@ export default function AssetResourceView() {
     showToast('采集已停止', 'warning');
   }
 
+  /** 校验并组装图片尺寸范围约束，配置无效时返回 null 阻止采集 */
+  function buildImageSizePayload(): Partial<AssetCollectUrlPayload> | null {
+    if (collectType !== 'IMAGE' || !imageSizeFilterEnabled) return {};
+    const ranges: [string, ImageSizeRange][] = [
+      ['宽度', widthRange],
+      ['高度', heightRange],
+    ];
+    for (const [label, [min, max]] of ranges) {
+      if (!Number.isInteger(min) || !Number.isInteger(max)
+        || min < IMAGE_SIZE_MIN || max > IMAGE_SIZE_MAX || min > max) {
+        showToast(`${label}范围需在 ${IMAGE_SIZE_MIN}–${IMAGE_SIZE_MAX}px 之间`, 'warning');
+        return null;
+      }
+    }
+    return {
+      imageSizeFilter: true,
+      widthMin: widthRange[0],
+      widthMax: widthRange[1],
+      heightMin: heightRange[0],
+      heightMax: heightRange[1],
+    };
+  }
+
   async function collectByUrl() {
     const url = collectUrl.trim();
     if (!url) {
@@ -352,6 +516,8 @@ export default function AssetResourceView() {
       showToast('网址需以 http:// 或 https:// 开头', 'warning');
       return;
     }
+    const sizePayload = buildImageSizePayload();
+    if (sizePayload === null) return;
     const controller = new AbortController();
     collectAbortRef.current = controller;
     setCollecting(true);
@@ -367,7 +533,13 @@ export default function AssetResourceView() {
     });
     try {
       await assetResourceApi.collectUrlStream(
-        { url, type: collectType, deepSearch, deepDepth: deepSearch ? deepDepth : undefined },
+        {
+          url,
+          type: collectType,
+          deepSearch,
+          deepDepth: deepSearch ? deepDepth : undefined,
+          ...sizePayload,
+        },
         (event) => {
           setCollectProgress({ index: event.index, total: event.total, message: event.message });
           const resource = event.resource;
@@ -776,6 +948,17 @@ export default function AssetResourceView() {
             )}
           </div>
         </div>
+        {!loading && (
+          <ListPagination
+            total={total}
+            page={page}
+            pageSize={pageSize}
+            unit="个资源"
+            extra={selected.size ? `已选 ${selected.size} 个` : undefined}
+            className="pt-2 border-t border-[#F2F2F7]"
+            onPageChange={setPage}
+          />
+        )}
       </div>
 
       {loadError && (
@@ -1008,36 +1191,6 @@ export default function AssetResourceView() {
         </div>
       )}
 
-      {/* 分页 */}
-      {!loading && total > 0 && (
-        <div className="bg-white rounded-[18px] border border-[#E5E5EA] px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#86868B]">
-          <span>
-            共 {total} 个资源{selected.size ? ` · 已选 ${selected.size} 个` : ''} · 第 {currentPage}/{totalPages} 页
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-8 w-8 rounded-lg border border-[#E5E5EA] flex items-center justify-center text-[#3A3A3C] hover:bg-[#F5F5F7] disabled:opacity-40 transition-colors"
-              aria-label="上一页"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-2 tabular-nums text-[#3A3A3C]">{currentPage}</span>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-8 w-8 rounded-lg border border-[#E5E5EA] flex items-center justify-center text-[#3A3A3C] hover:bg-[#F5F5F7] disabled:opacity-40 transition-colors"
-              aria-label="下一页"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* 网址采集弹窗 */}
       {collectUrlOpen && (
         <div
@@ -1045,7 +1198,7 @@ export default function AssetResourceView() {
           onClick={() => { if (!collecting) setCollectUrlOpen(false); }}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(0,0,0,0.24)]"
+            className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(0,0,0,0.24)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -1067,75 +1220,171 @@ export default function AssetResourceView() {
               </button>
             </div>
 
-            <div className="mt-5 space-y-4">
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium text-[#3A3A3C]">
-                  资源网址 <span className="text-[#D70015]">*</span>
-                </label>
-                <input
-                  type="url"
-                  value={collectUrl}
-                  onChange={(e) => setCollectUrl(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !collecting) void collectByUrl(); }}
-                  placeholder="https://bing.wdbyte.com/zh-cn/ 或图片直链"
-                  disabled={collecting}
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071E3]/25 disabled:opacity-60 transition-all"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium text-[#3A3A3C]">
-                  资源类型 <span className="text-[#D70015]">*</span>
-                </label>
-                <SelectField
-                  ariaLabel="选择资源类型"
-                  value={collectType}
-                  onChange={setCollectType}
-                  options={typeOptions}
-                  className="w-full"
-                />
-              </div>
-              <label className="flex items-start gap-2 rounded-xl border border-[#E5E5EA] px-3.5 py-3 cursor-pointer hover:bg-[#F5F5F7] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={deepSearch}
-                  onChange={(e) => setDeepSearch(e.target.checked)}
-                  disabled={collecting}
-                  className="mt-0.5 w-4 h-4 accent-[#0071E3] disabled:opacity-50"
-                />
-                <span className="min-w-0">
-                  <span className="block text-[13px] font-medium text-[#1D1D1F]">深度搜索</span>
-                  <span className="mt-0.5 block text-[11px] text-[#86868B]">
-                    仅扫描入口网址所在站点的内链，不跟随外链
-                  </span>
-                </span>
-              </label>
-              {deepSearch && (
-                <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3.5 py-3">
-                  <label htmlFor="deep-depth" className="text-[13px] font-medium text-[#3A3A3C] shrink-0">
-                    扫描深度
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#3A3A3C]">
+                    资源网址 <span className="text-[#D70015]">*</span>
                   </label>
                   <input
-                    id="deep-depth"
-                    type="number"
-                    min={1}
-                    max={5}
-                    step={1}
-                    inputMode="numeric"
-                    value={deepDepth}
+                    type="url"
+                    value={collectUrl}
+                    onChange={(e) => setCollectUrl(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !collecting) void collectByUrl(); }}
+                    placeholder="https://bing.wdbyte.com/zh-cn/ 或图片直链"
                     disabled={collecting}
-                    onChange={(e) => {
-                      const value = Number(e.target.value);
-                      setDeepDepth(Number.isFinite(value) ? Math.min(5, Math.max(1, Math.round(value))) : 2);
-                    }}
-                    className="h-9 w-20 rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none focus:border-[#0071E3] disabled:opacity-50"
+                    className="w-full h-10 px-3 rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071E3]/25 disabled:opacity-60 transition-all"
                   />
-                  <span className="text-[11px] text-[#86868B]">
-                    1 = 只扫入口页；最多 5 层，且最多扫描 100 个页面
-                  </span>
                 </div>
-              )}
-              <div className="rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 text-[12px] leading-5 text-[#6E6E73]">
-                未勾选深度搜索时，网页地址默认采集前 20 张；图片与 SVG 单张最大 50MB，视频最大 500MB。相同图片按资源 ID 去重，重复采集会更新已有记录。
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#3A3A3C]">
+                    资源类型 <span className="text-[#D70015]">*</span>
+                  </label>
+                  <SelectField
+                    ariaLabel="选择资源类型"
+                    value={collectType}
+                    onChange={setCollectType}
+                    options={typeOptions}
+                    className="w-full"
+                  />
+                </div>
+                <label className="flex items-start gap-2 rounded-xl border border-[#E5E5EA] px-3.5 py-3 cursor-pointer hover:bg-[#F5F5F7] transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={deepSearch}
+                    onChange={(e) => setDeepSearch(e.target.checked)}
+                    disabled={collecting}
+                    className="mt-0.5 w-4 h-4 accent-[#0071E3] disabled:opacity-50"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-medium text-[#1D1D1F]">深度搜索</span>
+                    <span className="mt-0.5 block text-[11px] text-[#86868B]">
+                      仅扫描入口网址所在站点的内链，不跟随外链
+                    </span>
+                  </span>
+                </label>
+                {deepSearch && (
+                  <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3.5 py-3">
+                    <label htmlFor="deep-depth" className="text-[13px] font-medium text-[#3A3A3C] shrink-0">
+                      扫描深度
+                    </label>
+                    <input
+                      id="deep-depth"
+                      type="number"
+                      min={1}
+                      max={5}
+                      step={1}
+                      inputMode="numeric"
+                      value={deepDepth}
+                      disabled={collecting}
+                      onChange={(e) => {
+                        const value = Number(e.target.value);
+                        setDeepDepth(Number.isFinite(value) ? Math.min(5, Math.max(1, Math.round(value))) : 2);
+                      }}
+                      className="h-9 w-20 rounded-xl border border-[#D2D2D7] bg-white px-3 text-[13px] text-[#1D1D1F] outline-none focus:border-[#0071E3] disabled:opacity-50"
+                    />
+                    <span className="text-[11px] text-[#86868B]">
+                      1 = 只扫入口页；最多 5 层，且最多扫描 100 个页面
+                    </span>
+                  </div>
+                )}
+                <div className="rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 text-[12px] leading-5 text-[#6E6E73]">
+                  未勾选深度搜索时，网页地址默认采集前 20 张；图片与 SVG 单张最大 50MB，视频最大 500MB。相同图片按资源 ID 去重，重复采集会更新已有记录。
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#3A3A3C]">
+                    {sizeConstraintPreview ? '尺寸约束预览' : '缩略图预览'}
+                  </label>
+                  <div
+                    className="h-44 rounded-xl border border-[#E5E5EA] flex items-center justify-center overflow-hidden p-2"
+                    style={ASSET_BG_STYLE}
+                  >
+                    {sizeConstraintPreview && sizePreviewBox ? (
+                      <div
+                        className="flex items-center justify-center whitespace-nowrap rounded-lg border border-[#0071E3] bg-[#0071E3]/10 text-[11px] font-medium tabular-nums text-[#0071E3]"
+                        style={{ width: sizePreviewBox.width, height: sizePreviewBox.height }}
+                        title={`约束尺寸：${widthRange[0]}×${heightRange[0]}px`}
+                      >
+                        {sizePreviewBox.width >= 48 && sizePreviewBox.height >= 20 && (
+                          <span>{widthRange[0]}×{heightRange[0]}px</span>
+                        )}
+                      </div>
+                    ) : collectType !== 'IMAGE' ? (
+                      <span className="text-[12px] text-[#86868B]">仅图片类型支持缩略图预览</span>
+                    ) : collectPreview.status === 'loading' ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-[#0071E3]" />
+                    ) : collectPreview.status === 'done' ? (
+                      <img
+                        src={collectPreview.url}
+                        alt="采集网址缩略图"
+                        className="max-h-full max-w-full object-contain"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center gap-1.5 text-center">
+                        <ImageIcon className="w-5 h-5 text-[#AEAEB2]" />
+                        <span className="text-[11px] text-[#86868B]">
+                          {collectPreview.status === 'error'
+                            ? '图片直链无法预览，请输入图片地址'
+                            : '输入图片直链后显示缩略图'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {sizeConstraintPreview ? (
+                    <p className="mt-1.5 text-[11px] tabular-nums text-[#6E6E73]">
+                      下限 {widthRange[0]}×{heightRange[0]}px（宽 {widthRange[0]}–{widthRange[1]} · 高 {heightRange[0]}–{heightRange[1]}）
+                    </p>
+                  ) : collectPreview.status === 'done' && (
+                    <p className="mt-1.5 text-[11px] tabular-nums text-[#6E6E73]">
+                      实际尺寸：{collectPreview.width}×{collectPreview.height}px
+                    </p>
+                  )}
+                </div>
+
+                {collectType === 'IMAGE' && (
+                  <div className="rounded-xl border border-[#E5E5EA] px-3.5 py-3 space-y-3">
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={imageSizeFilterEnabled}
+                        onChange={(e) => setImageSizeFilterEnabled(e.target.checked)}
+                        disabled={collecting}
+                        className="mt-0.5 w-4 h-4 accent-[#0071E3] disabled:opacity-50"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-medium text-[#1D1D1F]">采集规则</span>
+                    
+                      </span>
+                    </label>
+                    {imageSizeFilterEnabled && (
+                      <div className="space-y-3">
+                        <DualRangeSliderField
+                          label="宽度"
+                          value={widthRange}
+                          min={IMAGE_SIZE_MIN}
+                          max={IMAGE_SIZE_MAX}
+                          step={1}
+                          disabled={collecting}
+                          onChange={setWidthRange}
+                        />
+                        <DualRangeSliderField
+                          label="高度"
+                          value={heightRange}
+                          min={IMAGE_SIZE_MIN}
+                          max={IMAGE_SIZE_MAX}
+                          step={1}
+                          disabled={collecting}
+                          onChange={setHeightRange}
+                        />
+                    
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

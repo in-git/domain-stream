@@ -53,6 +53,24 @@ export interface AssetCollectEvent {
   fail?: number;
 }
 
+/** 采集约束：仅 IMAGE 类型生效，宽高各用最小/最大值限定，需同时满足 */
+export interface AssetImageSizeConstraintPayload {
+  imageSizeFilter?: boolean;
+  widthMin?: number;
+  widthMax?: number;
+  heightMin?: number;
+  heightMax?: number;
+}
+
+export interface AssetCollectUrlPayload extends AssetImageSizeConstraintPayload {
+  url: string;
+  type: string;
+  name?: string;
+  limit?: number;
+  deepSearch?: boolean;
+  deepDepth?: number;
+}
+
 export interface AssetResourceQuery {
   current?: number;
   size?: number;
@@ -132,14 +150,14 @@ export const assetResourceApi = {
   count(): Promise<AssetResourceCount> {
     return snowyRequest<AssetResourceCount>(`${BASE}/count`);
   },
-  collectUrl(payload: { url: string; type: string; name?: string; deepSearch?: boolean; deepDepth?: number }): Promise<string> {
+  collectUrl(payload: AssetCollectUrlPayload): Promise<string> {
     return snowyRequest<string>(`${BASE}/collect-url`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
   collectUrlStream(
-    payload: { url: string; type: string; name?: string; limit?: number; deepSearch?: boolean; deepDepth?: number },
+    payload: AssetCollectUrlPayload,
     onEvent: (event: AssetCollectEvent) => void,
     signal?: AbortSignal
   ): Promise<void> {

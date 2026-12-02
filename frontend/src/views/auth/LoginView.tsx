@@ -13,12 +13,12 @@ interface LoginViewProps {
 type LoginMode = 'wechat' | 'password';
 
 const fieldClass =
-  'w-full h-14 rounded-app bg-app-card border border-app-border shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none focus:border-app-primary focus:outline-none focus:ring-4 focus:ring-app-primary/12 text-[15px] text-app-text placeholder:text-app-muted transition-all';
-const labelClass = 'block text-[13px] font-medium text-app-muted mb-2';
+  'w-full h-11 sm:h-14 rounded-app bg-app-card border border-app-border shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none focus:border-app-primary focus:outline-none focus:ring-4 focus:ring-app-primary/12 text-[14px] sm:text-[15px] text-app-text placeholder:text-app-muted transition-all';
+const labelClass = 'block text-[12px] sm:text-[13px] font-medium text-app-muted mb-1 sm:mb-2';
 const primaryButtonClass =
-  'w-full h-14 rounded-app bg-app-primary dark:bg-[#0A84FF] text-white text-[15px] font-medium flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-60 transition-all';
+  'w-full h-10 sm:h-14 rounded-app bg-app-primary dark:bg-[#0A84FF] text-white text-[14px] sm:text-[15px] font-medium flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-60 transition-all';
 const secondaryButtonClass =
-  'w-full h-14 rounded-app border border-black/[0.08] dark:border-white/[0.12] bg-app-card flex items-center justify-center gap-2 text-[15px] font-medium text-app-text hover:bg-app-surface dark:hover:bg-[#2C2C2E] disabled:opacity-50 transition-colors';
+  'w-full h-10 sm:h-14 rounded-app border border-black/[0.08] dark:border-white/[0.12] bg-app-card flex items-center justify-center gap-2 text-[14px] sm:text-[15px] font-medium text-app-text hover:bg-app-surface dark:hover:bg-[#2C2C2E] disabled:opacity-50 transition-colors';
 
 /** 当前页面上层展示的登录弹窗 */
 export function LoginView({ onSuccess, onClose }: LoginViewProps) {
@@ -145,41 +145,39 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="no-scrollbar relative h-[100dvh] max-h-[100dvh] w-full max-w-[460px] overflow-y-auto rounded-none border border-app-border bg-app-card px-6 pb-7 pt-8 shadow-[0_32px_100px_rgba(0,0,0,0.35)] dark:border-app-border dark:bg-[#111318] sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-app sm:px-9 sm:pb-9 sm:pt-9"
+        className="no-scrollbar relative h-[100dvh] max-h-[100dvh] w-full max-w-[460px] overflow-y-auto rounded-none border border-app-border bg-app-card px-4 pb-16 pt-4 shadow-[0_32px_100px_rgba(0,0,0,0.35)] dark:border-app-border dark:bg-[#111318] sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-app sm:px-9 sm:pb-20 sm:pt-9"
       >
-        <div className="mb-6 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2
-              id="login-modal-title"
-              className="text-center text-[24px] font-semibold tracking-tight text-app-text sm:text-left"
-            >
-              {mode === 'wechat' ? '微信扫码登录' : '账号密码登录'}
-            </h2>
-          </div>
+        <div className="relative mb-4 sm:mb-6">
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭登录弹窗"
-            className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-app-muted transition-colors hover:bg-black/[0.05] hover:text-app-text dark:hover:bg-white/[0.08] dark:hover:text-white"
+            className="absolute right-0 top-0 flex h-8 w-8 items-center justify-center rounded-full text-app-muted transition-colors hover:bg-black/[0.05] hover:text-app-text dark:hover:bg-white/[0.08] dark:hover:text-white sm:h-9 sm:w-9"
           >
             <X className="h-5 w-5" />
           </button>
+          <h2
+            id="login-modal-title"
+            className="pt-8 text-center text-[20px] font-semibold tracking-tight text-app-text sm:pt-0 sm:text-left sm:text-[24px]"
+          >
+            {mode === 'wechat' ? '微信扫码登录' : '账号密码登录'}
+          </h2>
         </div>
 
         {mode === 'wechat' ? (
-          <div className="flex flex-col space-y-4">
-            <div className="py-1 text-center space-y-4">
-              <div className="relative mx-auto h-40 w-40">
+          <div className="flex flex-col space-y-3 sm:space-y-4">
+            <div className="py-1 text-center space-y-3 sm:space-y-4">
+              <div className="relative mx-auto h-32 w-32 sm:h-40 sm:w-40">
                 <div className="absolute inset-0 rounded-app border-2 border-dashed border-[#07C160]/35" />
-                <div className="absolute inset-4 flex items-center justify-center rounded-app bg-[#07C160]/10">
-                  <MessageCircle className="h-20 w-20 text-[#07C160]" strokeWidth={1.4} />
+                <div className="absolute inset-3 flex items-center justify-center rounded-app bg-[#07C160]/10 sm:inset-4">
+                  <MessageCircle className="h-16 w-16 text-[#07C160] sm:h-20 sm:w-20" strokeWidth={1.4} />
                 </div>
-                <span className="absolute -right-1 -top-1 flex h-9 w-9 items-center justify-center rounded-full bg-[#07C160] text-white shadow-lg">
-                  <QrCode className="h-5 w-5" />
+                <span className="absolute -right-1 -top-1 flex h-8 w-8 items-center justify-center rounded-full bg-[#07C160] text-white shadow-lg sm:h-9 sm:w-9">
+                  <QrCode className="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
               </div>
               <div className="space-y-1.5">
-                <p className="text-[16px] font-semibold text-app-text">
+                <p className="text-[15px] font-semibold text-app-text sm:text-[16px]">
                   微信扫码登录 / 注册
                 </p>
               </div>
@@ -191,7 +189,7 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
                 whileTap={{ scale: 0.99 }}
                 onClick={() => void handleThirdLogin('WECHAT')}
                 disabled={!!thirdLoading}
-                className="flex h-14 w-full items-center justify-center gap-2 rounded-app bg-[#07C160] text-[15px] font-medium text-white hover:brightness-110 disabled:opacity-60 transition-all"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-app bg-[#07C160] text-[14px] font-medium text-white hover:brightness-110 disabled:opacity-60 transition-all sm:h-14 sm:text-[15px]"
               >
                 {thirdLoading === 'WECHAT' ? (
                   <Loader2 className="h-5 w-5 animate-spin" />
@@ -201,12 +199,12 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
                 {thirdLoading === 'WECHAT' ? '正在跳转微信授权...' : '微信扫码登录 / 注册'}
               </motion.button>
             ) : (
-              <div className="rounded-app bg-app-surface dark:bg-[#242426] px-4 py-3.5 text-center text-[13px] text-app-muted">
+              <div className="rounded-app bg-app-surface dark:bg-[#242426] px-3 py-2.5 text-center text-[12px] text-app-muted sm:px-4 sm:py-3.5 sm:text-[13px]">
                 微信登录暂未开通，请使用账号密码登录
               </div>
             )}
 
-            <div className="w-full space-y-3 pt-1">
+            <div className="w-full space-y-2 pt-1 sm:space-y-3">
               {showQq && (
                 <button type="button" onClick={() => void handleThirdLogin('QQ')} disabled={!!thirdLoading} className={secondaryButtonClass}>
                   <img src={qqIcon} alt="" className="h-5 w-5" />
@@ -220,8 +218,8 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-3 sm:space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
               <div>
                 <label htmlFor="login-account" className={labelClass}>
                   账号
@@ -260,7 +258,7 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
                     aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-app text-app-muted hover:text-app-text dark:hover:text-white"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-app text-app-muted hover:text-app-text dark:hover:text-white sm:right-2.5 sm:w-9 sm:h-9"
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
@@ -285,7 +283,7 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
                       type="button"
                       onClick={loadCaptcha}
                       title="点击刷新验证码"
-                      className="h-14 shrink-0 rounded-app overflow-hidden border border-app-border dark:border-white/[0.1] bg-app-card flex items-center justify-center hover:opacity-80 transition-opacity"
+                      className="h-11 sm:h-14 shrink-0 rounded-app overflow-hidden border border-app-border dark:border-white/[0.1] bg-app-card flex items-center justify-center hover:opacity-80 transition-opacity"
                     >
                       <img src={captcha.validCodeBase64} alt="图形验证码" className="h-full w-auto object-contain" />
                     </button>
@@ -293,7 +291,7 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
                       type="button"
                       onClick={loadCaptcha}
                       aria-label="刷新验证码"
-                      className="w-14 h-14 shrink-0 rounded-app border border-app-border dark:border-white/[0.1] flex items-center justify-center text-app-muted hover:text-app-text dark:hover:text-white"
+                      className="w-11 h-11 sm:w-14 sm:h-14 shrink-0 rounded-app border border-app-border dark:border-white/[0.1] flex items-center justify-center text-app-muted hover:text-app-text dark:hover:text-white"
                     >
                       <RefreshCw className="w-4 h-4" />
                     </button>
@@ -315,21 +313,10 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
 
             <button type="button" onClick={() => switchMode('wechat')} className={secondaryButtonClass}>
               <MessageCircle className="h-5 w-5 text-[#07C160]" />
-              返回微信扫码登录
+              返回
             </button>
           </div>
         )}
-
-        <div className="mt-5 border-t border-app-border pt-4 text-center text-[13px] text-app-muted dark:border-app-border dark:text-app-muted">
-          还没有账号？{' '}
-          <button
-            type="button"
-            onClick={() => navigate('/register')}
-            className="font-semibold text-app-primary hover:underline"
-          >
-            立即注册
-          </button>
-        </div>
 
         <AnimatePresence>
           {error && (
@@ -340,12 +327,23 @@ export function LoginView({ onSuccess, onClose }: LoginViewProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="mt-4 rounded-app bg-[#FF3B30]/10 px-4 py-3 text-center text-[13px] font-medium text-[#D70015] dark:bg-[#FF3B30]/15 dark:text-[#FF453A]"
+              className="mt-3 rounded-app bg-[#FF3B30]/10 px-3 py-2 text-center text-[12px] font-medium text-[#D70015] dark:bg-[#FF3B30]/15 dark:text-[#FF453A] sm:mt-4 sm:px-4 sm:py-3 sm:text-[13px]"
             >
               {error}
             </motion.div>
           )}
         </AnimatePresence>
+
+        <div className="absolute bottom-0 left-0 right-0 border-t border-app-border bg-app-card px-4 pb-4 pt-3 text-center text-[12px] text-app-muted dark:border-app-border dark:bg-[#111318] dark:text-app-muted sm:px-9 sm:pb-6 sm:pt-4 sm:text-[13px]">
+          还没有账号？{' '}
+          <button
+            type="button"
+            onClick={() => navigate('/register')}
+            className="font-semibold text-app-primary hover:underline"
+          >
+            立即注册
+          </button>
+        </div>
       </motion.div>
     </motion.div>
   );

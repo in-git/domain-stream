@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Switch } from '@heroui/react';
+import { Switch } from './ui/switch.tsx';
+import { cn } from '../lib/utils.ts';
 
 export interface SwitchFieldProps {
   /** 是否开启 */
@@ -15,10 +16,7 @@ export interface SwitchFieldProps {
   className?: string;
 }
 
-/**
- * 基于 HeroUI Switch 封装的开关，用于替代「启用 / 停用」这类二值状态的选择。
- * 右侧附带当前状态文字，让开关含义一目了然。
- */
+/** 基于 shadcn/ui Switch 封装的开关，右侧附带当前状态文字。 */
 export function SwitchField({
   checked,
   onChange,
@@ -30,23 +28,15 @@ export function SwitchField({
 }: SwitchFieldProps) {
   return (
     <Switch
-      isSelected={checked}
-      onChange={onChange}
-      isDisabled={isDisabled}
+      checked={checked}
+      onCheckedChange={onChange}
+      disabled={isDisabled}
       aria-label={ariaLabel}
-      className={`flex items-center gap-2.5 ${className ?? ''}`}
+      className={cn('flex items-center gap-2.5', className)}
     >
-      {/* Switch.Content 才是可点击区域，须把 Control 包在里面 */}
-      <Switch.Content>
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
-        <span
-          className={`text-[12px] font-medium ${checked ? 'text-[#1D1D1F]' : 'text-[#86868B]'}`}
-        >
-          {checked ? onLabel : offLabel}
-        </span>
-      </Switch.Content>
+      <span className={`text-[12px] font-medium ${checked ? 'text-[#1D1D1F]' : 'text-[#86868B]'}`}>
+        {checked ? onLabel : offLabel}
+      </span>
     </Switch>
   );
 }

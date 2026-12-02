@@ -126,6 +126,10 @@ export function UploadDialog({
   }, [open]);
 
   const totalSize = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
+  const hasImageFiles = useMemo(
+    () => files.some((file) => file.type.startsWith('image/')),
+    [files]
+  );
 
   function appendFiles(list: FileList | File[] | null) {
     if (!list) return;
@@ -291,11 +295,13 @@ export function UploadDialog({
             </div>
           )}
 
-          <CompressImageSwitch
-            checked={compress}
-            onChange={setCompress}
-            disabled={submitting}
-          />
+          {hasImageFiles && (
+            <CompressImageSwitch
+              checked={compress}
+              onChange={setCompress}
+              disabled={submitting}
+            />
+          )}
 
           {/* 分类 */}
           {requireCategory && (

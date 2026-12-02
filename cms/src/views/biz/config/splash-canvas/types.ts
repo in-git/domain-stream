@@ -85,9 +85,9 @@ function readColor(value: unknown, fallback: string): string {
   return HEX_COLOR.test(raw) ? raw.toUpperCase() : fallback;
 }
 
-/** 背景素材类型：只认图片 / 视频，旧配置未保存时按「有视频即视频」兜底 */
-function readKind(value: unknown, hasVideo: boolean): 'image' | 'video' {
-  return value === 'image' || value === 'video' ? value : hasVideo ? 'video' : 'image';
+/** 旧客户端兼容提示：图片存在时优先图片，否则有视频即视频；新客户端忽略该字段 */
+function readBackgroundKind(hasImage: boolean, hasVideo: boolean): 'image' | 'video' {
+  return hasImage ? 'image' : hasVideo ? 'video' : 'image';
 }
 
 /** 背景素材铺法：只认五种，脏数据回退等比铺满（与旧版整屏素材的 object-cover 一致） */
@@ -138,17 +138,18 @@ function normalizeOrientation(
   orientation: SplashOrientation
 ): SplashOrientationDoc {
   const size = readCanvasSize(doc.width, doc.height, SPLASH_CANVAS_SIZES[orientation]);
+  const image = (doc.backgroundImage || '').trim();
   const video = (doc.backgroundVideo || '').trim();
   return {
     width: size.width,
     height: size.height,
     background: readColor(doc.background, SPLASH_CANVAS_BACKGROUND),
-    backgroundImage: (doc.backgroundImage || '').trim(),
-    // 背景图 / 背景视频可同时保留，客户端按 backgroundKind 只渲染其中一类
+    backgroundImage: image,
+    // 背景图 / 背景视频可同时保留：先显示图片，视频加载完成后覆盖
     backgroundVideo: video,
     // 视频封面：从视频模块选视频时带入，客户端渲染背景视频时作 poster
     backgroundVideoCover: (doc.backgroundVideoCover || '').trim(),
-    backgroundKind: readKind(doc.backgroundKind, Boolean(video)),
+    backgroundKind: readBackgroundKind(Boolean(image), Boolean(video)),
     backgroundMode: readMode(doc.backgroundMode),
     // 背景画面调节：默认值时省略
     backgroundFilter: readFilter(doc.backgroundFilter),
@@ -451,7 +452,10 @@ function parseOrientation(
   base.backgroundVideo = typeof row.backgroundVideo === 'string' ? row.backgroundVideo.trim() : '';
   base.backgroundVideoCover =
     typeof row.backgroundVideoCover === 'string' ? row.backgroundVideoCover.trim() : '';
-  base.backgroundKind = readKind(row.backgroundKind, Boolean(base.backgroundVideo));
+  base.backgroundKind = readBackgroundKind(
+    Boolean(base.backgroundImage),
+    Boolean(base.backgroundVideo)
+  );
   base.backgroundMode = readMode(row.backgroundMode);
   base.backgroundFilter = readFilter(
     row.backgroundFilter,

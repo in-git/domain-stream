@@ -75,6 +75,10 @@ export function SplashPreview({ values, orientation, title, onComplete }: Splash
       | undefined;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
+  const backgroundVideoUrl = doc?.backgroundVideo ? previewAssetUrl(doc.backgroundVideo) : '';
+  /** 用地址标识视频就绪状态，换视频时自动退回图片 */
+  const [readyBackgroundVideoUrl, setReadyBackgroundVideoUrl] = useState('');
+  const backgroundVideoReady = !!backgroundVideoUrl && readyBackgroundVideoUrl === backgroundVideoUrl;
   useEffect(() => {
     const node = rootRef.current;
     if (!node) return;
@@ -134,39 +138,48 @@ export function SplashPreview({ values, orientation, title, onComplete }: Splash
     >
       {doc ? (
         <>
-          {doc.backgroundImage && doc.backgroundKind !== 'video' && (
-            <img
-              src={previewAssetUrl(doc.backgroundImage)}
-              alt=""
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: '100%',
-                height: '100%',
-                objectFit: doc.backgroundMode === 'cover' ? 'cover' : 'fill',
-                filter: splashFilterCss(doc.backgroundFilter),
-                pointerEvents: 'none',
-              }}
-            />
-          )}
-          {doc.backgroundVideo && doc.backgroundKind !== 'image' && (
-            <video
-              src={previewAssetUrl(doc.backgroundVideo)}
-              poster={previewAssetUrl(doc.backgroundVideoCover)}
-              autoPlay
-              muted
-              loop
-              playsInline
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: '100%',
-                height: '100%',
-                objectFit: doc.backgroundMode === 'cover' ? 'cover' : 'fill',
-                filter: splashFilterCss(doc.backgroundFilter),
-                pointerEvents: 'none',
-              }}
-            />
+          {(doc.backgroundImage || backgroundVideoUrl) && (
+            <div style={{ position: 'absolute', inset: 0 }}>
+              {doc.backgroundImage && (
+                <img
+                  src={previewAssetUrl(doc.backgroundImage)}
+                  alt=""
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: doc.backgroundMode === 'cover' ? 'cover' : 'fill',
+                    filter: splashFilterCss(doc.backgroundFilter),
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
+              {backgroundVideoUrl && (
+                <video
+                  src={backgroundVideoUrl}
+                  poster={previewAssetUrl(doc.backgroundVideoCover)}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="auto"
+                  onCanPlay={() => setReadyBackgroundVideoUrl(backgroundVideoUrl)}
+                  onLoadedData={() => setReadyBackgroundVideoUrl(backgroundVideoUrl)}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: doc.backgroundMode === 'cover' ? 'cover' : 'fill',
+                    filter: splashFilterCss(doc.backgroundFilter),
+                    pointerEvents: 'none',
+                    opacity: backgroundVideoReady ? 1 : 0,
+                    transition: 'opacity 260ms ease',
+                  }}
+                />
+              )}
+            </div>
           )}
           <div style={{ position: 'absolute', inset: 0 }}>
             {doc.nodes.map((node) => {

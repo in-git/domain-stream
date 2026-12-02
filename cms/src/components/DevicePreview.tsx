@@ -17,7 +17,15 @@ import {
   type ReactNode,
 } from 'react';
 import { RectangleHorizontal, RectangleVertical } from 'lucide-react';
-import { Header, ListBox, Select } from '@heroui/react';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select.tsx';
 import { DeviceFrame } from '@devicekit/frame/react';
 import { DEVICE_NAMES, findDevice, type Orientation } from '@devicekit/devices';
 import { frameOuterSize } from '@devicekit/frame';
@@ -251,34 +259,28 @@ export function ScreenPresetPicker({
     <div className={`flex items-center gap-2 ${className ?? ''}`}>
       <div className="min-w-0 flex-1">
         <Select
-          aria-label="模拟屏幕"
-          fullWidth
-          selectedKey={value.id}
+          value={value.id}
           onOpenChange={onOpenChange}
-          onSelectionChange={(key) => {
-            const next = presets.find((preset) => preset.id === key);
+          onValueChange={(id) => {
+            const next = presets.find((preset) => preset.id === id);
             if (next) onChange(next);
           }}
         >
-          <Select.Trigger>
-            <Select.Value />
-            <Select.Indicator />
-          </Select.Trigger>
-          <Select.Popover style={popoverStyle}>
-            <ListBox>
-              {groups.map(([group, presets]) => (
-                <ListBox.Section key={group} id={group}>
-                  <Header>{group}</Header>
-                  {presets.map((preset) => (
-                    <ListBox.Item key={preset.id} id={preset.id} textValue={preset.label}>
-                      {preset.label}
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                  ))}
-                </ListBox.Section>
-              ))}
-            </ListBox>
-          </Select.Popover>
+          <SelectTrigger aria-label="模拟屏幕" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent style={popoverStyle}>
+            {groups.map(([group, groupPresets]) => (
+              <SelectGroup key={group}>
+                <SelectLabel>{group}</SelectLabel>
+                {groupPresets.map((preset) => (
+                  <SelectItem key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
         </Select>
       </div>
 

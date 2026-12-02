@@ -1,9 +1,9 @@
 /**
- * 全局后台上传任务：侧边栏「后台任务」按钮 + HeroUI Popover 详情。
- * 使用框架 Overlay 渲染，不受侧边栏层级/overflow 影响。
+ * 全局后台上传任务：侧边栏「后台任务」按钮 + shadcn/ui Popover 详情。
+ * 使用 Portal 渲染，不受侧边栏层级/overflow 影响。
  */
 import { useEffect, useState } from 'react';
-import { Popover } from '@heroui/react';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover.tsx';
 import { CheckCircle2, Loader2, Trash2, UploadCloud, X, XCircle } from 'lucide-react';
 import { uploadTaskQueue, type UploadTask } from '../lib/uploadTaskQueue.ts';
 
@@ -38,11 +38,13 @@ export function UploadQueuePanel() {
   );
 
   return (
-    <Popover isOpen={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        aria-label={`后台任务，共 ${tasks.length} 个，${active} 个进行中`}
-        className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2.5 text-[13px] font-medium text-[#6E6E73] outline-none hover:text-[#0071E3] hover:bg-[#0071E3]/8 transition-colors data-[open]:text-[#0071E3] data-[open]:bg-[#0071E3]/8"
-      >
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`后台任务，共 ${tasks.length} 个，${active} 个进行中`}
+          className="w-full h-9 px-3 rounded-xl flex items-center justify-between gap-2.5 text-[13px] font-medium text-[#6E6E73] outline-none hover:text-[#0071E3] hover:bg-[#0071E3]/8 transition-colors data-[state=open]:text-[#0071E3] data-[state=open]:bg-[#0071E3]/8"
+        >
         <span className="min-w-0 truncate text-left">后台任务</span>
         <span className="relative shrink-0 flex items-center gap-1.5">
           {active > 0 && (
@@ -52,14 +54,14 @@ export function UploadQueuePanel() {
             {tasks.length}
           </span>
         </span>
-      </Popover.Trigger>
+        </button>
+      </PopoverTrigger>
 
-      <Popover.Content
-        placement="top right"
-        offset={8}
+      <PopoverContent
+        side="top"
+        align="end"
         className="w-[340px] max-w-[calc(100vw-2.5rem)] rounded-2xl bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden p-0"
       >
-        <Popover.Dialog aria-label="后台任务详情" className="p-0 outline-none">
           <div className="flex items-center gap-2 px-4 py-3">
             <span className="w-8 h-8 rounded-xl bg-[#0071E3]/10 flex items-center justify-center shrink-0">
               <UploadCloud className="w-4 h-4 text-[#0071E3]" />
@@ -154,8 +156,7 @@ export function UploadQueuePanel() {
               </button>
             </div>
           )}
-        </Popover.Dialog>
-      </Popover.Content>
+      </PopoverContent>
     </Popover>
   );
 }

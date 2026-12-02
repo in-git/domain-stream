@@ -16,6 +16,7 @@ import {
   usePersistentPlayer,
 } from './views/app';
 import { PortalShell } from './views/shell/PortalShell';
+import { GlobalSplashAudio } from './components/GlobalSplashAudio.tsx';
 import {
   findModuleKeyBySection,
   parseNav,
@@ -130,6 +131,9 @@ export default function App() {
   // 登录不再占用整页路由：/login 时保留原页面，在其上层叠加登录弹窗
   return (
     <>
+      {/* 开屏音频全局挂载：开屏关闭后仍继续播放 */}
+      <GlobalSplashAudio />
+
       {session.route.kind === 'register' ? (
         <RegisterView />
       ) : session.route.kind === 'callback' ? (

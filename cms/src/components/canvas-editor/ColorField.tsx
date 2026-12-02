@@ -1,19 +1,13 @@
 /**
  * 画布属性面板用的紧凑取色器
  * ------------------------------------------------------------------
- * 使用 HeroUI ColorPicker：色板 + 色相条 + 十六进制输入，选色时实时写回。
+ * 使用 react-colorful + shadcn/ui Popover：色板 + 十六进制输入，选色时实时写回。
  * 文本颜色、进度条轨道色 / 填充色共用同一个控件，保证交互一致。
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import {
-  ColorArea,
-  ColorField as HeroColorField,
-  ColorPicker,
-  ColorSlider,
-  Label,
-} from '@heroui/react';
-import { parseColor } from '@react-stately/color';
+import { HexColorPicker } from 'react-colorful';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
 
 interface ColorFieldProps {
   color: string;
@@ -24,18 +18,17 @@ interface ColorFieldProps {
 const COLOR_THROTTLE_MS = 100;
 
 /** 兜底解析：配置里只存 hex，非法值回退白色 */
-function toColor(value: string) {
-  try {
-    return parseColor(value);
-  } catch {
-    return parseColor('#FFFFFF');
-  }
+function toHex(value: string): string {
+  const raw = value.trim();
+  const normalized = raw.startsWith('#') ? raw : `#${raw}`;
+  return /^#[0-9a-fA-F]{6}$/.test(normalized) ? normalized.toUpperCase() : '#FFFFFF';
 }
 
 export function ColorField({ color, onChange }: ColorFieldProps) {
-  const external = color.toUpperCase();
+  const external = toHex(color);
   // 本地值保证色板跟手，提交给画布走节流
   const [value, setValue] = useState(external);
+  const [inputDraft, setInputDraft] = useState(external);
   const lastEmittedRef = useRef(external);
   const pendingRef = useRef<string | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -51,6 +44,7 @@ export function ColorField({ color, onChange }: ColorFieldProps) {
     pendingRef.current = null;
     lastEmittedRef.current = external;
     setValue(external);
+    setInputDraft(external);
   }, [external]);
 
   useEffect(
@@ -69,7 +63,7 @@ export function ColorField({ color, onChange }: ColorFieldProps) {
     onChange(pending);
   }
 
-  /** 首次立即提交，之后最多每 100ms 一次，松手时补发最后一帧 */
+  /** 首次立即提交，之后最多每 100ms 一次，松手 / 关闭弹层时补发最后一帧 */
   function emit(next: string) {
     pendingRef.current = next;
     const wait = COLOR_THROTTLE_MS - (Date.now() - lastRunRef.current);
@@ -89,51 +83,65 @@ export function ColorField({ color, onChange }: ColorFieldProps) {
     }
   }
 
+  function applyHex(raw: string) {
+    setInputDraft(raw);
+    const normalizedRaw = `${raw.trim().startsWith('#') ? '' : '#'}${raw.trim()}`.toUpperCase();
+    const next = toHex(raw);
+    if (next !== normalizedRaw) return;
+    setValue(next);
+    emit(next);
+  }
+
   return (
-    <ColorPicker
-      aria-label="选择颜色"
-      value={toColor(value)}
-      onChange={(next) => {
-        const hex = next.toString('hex').toUpperCase();
-        setValue(hex);
-        emit(hex);
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) {
+          setInputDraft(value);
+          flush();
+        }
       }}
-      className="w-full"
     >
-      <ColorPicker.Trigger className="flex h-8 w-full items-center gap-2 rounded-lg border border-[#D2D2D7] bg-white px-2 text-[11px] transition-colors hover:border-[#0071E3]">
-        <span
-          className="h-4 w-4 shrink-0 rounded-full border border-black/10"
-          style={{ backgroundColor: value }}
-        />
-        <span className="font-mono tabular-nums text-[#6E6E73]">{value}</span>
-        <ChevronDown className="ml-auto h-3.5 w-3.5 text-[#86868B]" />
-      </ColorPicker.Trigger>
-      <ColorPicker.Popover
-        placement="bottom left"
-        className="dark w-[232px] rounded-xl border border-white/10 bg-[#1C1C1E] p-3 shadow-2xl"
-      >
-        <ColorArea
-          aria-label="饱和度与亮度"
-          colorSpace="hsb"
-          xChannel="saturation"
-          yChannel="brightness"
-          className="h-32 w-full rounded-lg"
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="选择颜色"
+          className="flex h-8 w-full items-center gap-2 rounded-lg border border-[#D2D2D7] bg-white px-2 text-[11px] transition-colors hover:border-[#0071E3] data-[state=open]:border-[#0071E3]"
         >
-          <ColorArea.Thumb />
-        </ColorArea>
-        <ColorSlider aria-label="色相" channel="hue" colorSpace="hsb" className="mt-3">
-          <ColorSlider.Track>
-            <ColorSlider.Thumb />
-          </ColorSlider.Track>
-        </ColorSlider>
-        <HeroColorField aria-label="十六进制颜色" className="mt-3">
-          <Label className="!text-[11px] !font-normal !text-white/55">十六进制</Label>
-          <HeroColorField.Group className="mt-1">
-            <HeroColorField.Input className="font-mono" />
-          </HeroColorField.Group>
-        </HeroColorField>
-      </ColorPicker.Popover>
-    </ColorPicker>
+          <span
+            className="h-4 w-4 shrink-0 rounded-full border border-black/10"
+            style={{ backgroundColor: value }}
+          />
+          <span className="font-mono tabular-nums text-[#6E6E73]">{value}</span>
+          <ChevronDown className="ml-auto h-3.5 w-3.5 text-[#86868B]" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="bottom"
+        align="start"
+        className="w-[232px] border-white/10 bg-[#1C1C1E] p-3 text-[#F5F5F7]"
+      >
+        <HexColorPicker
+          color={value}
+          onChange={(next) => {
+            const hex = next.toUpperCase();
+            setValue(hex);
+            setInputDraft(hex);
+            emit(hex);
+          }}
+          style={{ width: '100%' }}
+        />
+        <label className="mt-3 block">
+          <span className="text-[11px] font-normal text-white/55">十六进制</span>
+          <input
+            value={inputDraft}
+            onChange={(event) => applyHex(event.target.value)}
+            onBlur={() => setInputDraft(value)}
+            aria-label="十六进制颜色"
+            className="mt-1 h-7 w-full rounded-md border border-white/15 bg-white/5 px-2 font-mono text-[11px] text-[#F5F5F7] outline-none focus:border-[#0A84FF]"
+          />
+        </label>
+      </PopoverContent>
+    </Popover>
   );
 }
 

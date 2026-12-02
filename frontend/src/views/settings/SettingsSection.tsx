@@ -22,7 +22,16 @@ import { PortalNav } from '../shell/PortalNav';
 
 export type SettingKey = 'profile' | 'likes' | 'favorites' | 'cache' | 'about' | 'messages';
 
+/** 这些设置项依赖登录状态，未登录时整个入口都不显示 */
+export const LOGIN_REQUIRED_SETTING_KEYS = new Set<SettingKey>([
+  'likes',
+  'favorites',
+  'messages',
+]);
+
 interface SettingsSectionProps {
+  /** 未登录时隐藏喜欢 / 收藏 / 留言等登录后才可见的内容 */
+  isLoggedIn: boolean;
   /** 已迁移进来的个人中心内容 */
   profileContent: ReactNode;
   /** 已迁移进来的留言墙内容 */
@@ -125,6 +134,7 @@ function readCacheStats(): { count: number; size: string } {
 
 export function SettingDetail({
   itemKey,
+  isLoggedIn = true,
   profileContent,
   messagesContent = null,
   dense = false,
@@ -137,6 +147,7 @@ export function SettingDetail({
   onToggleSave = () => {},
 }: {
   itemKey: SettingKey;
+  isLoggedIn?: boolean;
   profileContent: ReactNode;
   messagesContent?: ReactNode;
   dense?: boolean;
@@ -180,6 +191,8 @@ export function SettingDetail({
     setCacheVersion((value) => value + 1);
     setNotice('已清理本地缓存，刷新页面后完全生效');
   }
+
+  if (!isLoggedIn && LOGIN_REQUIRED_SETTING_KEYS.has(itemKey)) return null;
 
   if (itemKey === 'profile') {
     return <div className="min-w-0">{profileContent}</div>;
@@ -297,7 +310,6 @@ export function SettingDetail({
   }
 
   if (itemKey === 'about') {
-    const clientUrl = (config.clientUrl || '').trim();
     const contacts = parseContactLinks(config.contactLinks);
 
     return (
@@ -311,12 +323,6 @@ export function SettingDetail({
           <div className="flex items-center justify-between py-3.5 text-[13px]">
             <span className="text-app-muted">网页标题</span>
             <span className="font-medium text-app-text">{title || '未设置'}</span>
-          </div>
-          <div className="flex items-center justify-between py-3.5 text-[13px]">
-            <span className="text-app-muted">客户端地址</span>
-            <span className="ml-4 max-w-[70%] truncate font-medium text-app-text">
-              {clientUrl || '未设置'}
-            </span>
           </div>
         </div>
 
@@ -356,6 +362,7 @@ export function SettingDetail({
 }
 
 export function SettingsSection({
+  isLoggedIn,
   profileContent,
   messagesContent,
   onOpenFavorites,
@@ -370,11 +377,21 @@ export function SettingsSection({
   onToggleSave,
 }: SettingsSectionProps) {
   const [activeKey, setActiveKey] = useState<SettingKey>('profile');
+  const visibleGroups = SETTING_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) => isLoggedIn || !LOGIN_REQUIRED_SETTING_KEYS.has(item.key)
+    ),
+  })).filter((group) => group.items.length > 0);
 
   useEffect(() => {
     if (!profileFocusToken) return;
     setActiveKey('profile');
   }, [profileFocusToken]);
+
+  useEffect(() => {
+    if (!isLoggedIn && LOGIN_REQUIRED_SETTING_KEYS.has(activeKey)) setActiveKey('profile');
+  }, [isLoggedIn, activeKey]);
 
   return (
     <>
@@ -403,7 +420,7 @@ export function SettingsSection({
           <div className="flex min-h-0 flex-1 gap-2">
             <aside className="w-56 shrink-0 overflow-y-auto rounded-app border-[0.5px] border-app-border bg-app-card p-2 dark:bg-white/5">
               <nav className="space-y-2" aria-label="设置分类">
-                {SETTING_GROUPS.map((group) => (
+                {visibleGroups.map((group) => (
                   <div key={group.title}>
                     <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-app-subtle">
                       {group.title}
@@ -468,6 +485,7 @@ export function SettingsSection({
             <main className="min-w-0 flex-1 overflow-y-auto rounded-app border-[0.5px] border-app-border bg-app-bg p-2 dark:bg-white/[0.02]">
               <SettingDetail
                 itemKey={activeKey}
+                isLoggedIn={isLoggedIn}
                 profileContent={profileContent}
                 messagesContent={messagesContent}
                 videos={videos}

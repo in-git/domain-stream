@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react';
-import { Label, ListBox, Select } from '@heroui/react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select.tsx';
+import { cn } from '../lib/utils.ts';
 
-/**
- * HeroUI Select 的 key 不能是空字符串，这里用哨兵值代表「空值」选项。
- */
-const EMPTY_KEY = '__empty__';
+/** Radix Select 不接受空字符串 key，用哨兵值代表「空值」选项 */
+const EMPTY_VALUE = '__empty__';
 
 export interface SelectFieldOption {
   value: string;
@@ -25,9 +30,7 @@ export interface SelectFieldProps {
   className?: string;
 }
 
-/**
- * 基于 HeroUI Select 封装的下拉选择，供 CMS 各表单/筛选项统一使用。
- */
+/** 基于 shadcn/ui Select 封装的下拉选择，供 CMS 各表单/筛选项统一使用。 */
 export function SelectField({
   value,
   onChange,
@@ -38,47 +41,36 @@ export function SelectField({
   isDisabled,
   className,
 }: SelectFieldProps) {
-  const hasEmptyOption = options.some((option) => option.value === '');
-  const items = options.map((option) => ({
-    key: option.value === '' ? EMPTY_KEY : option.value,
-    label: option.label,
-    isDisabled: option.isDisabled,
-  }));
-  const selectedKey =
-    value === '' ? (hasEmptyOption ? EMPTY_KEY : null) : value;
+  const toValue = (raw: string) => (raw === '' ? EMPTY_VALUE : raw);
+  const selectedValue = toValue(value);
 
   return (
-    <Select
-      fullWidth
-      className={className}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      isDisabled={isDisabled}
-      selectedKey={selectedKey}
-      onSelectionChange={(key) =>
-        onChange(key == null || key === EMPTY_KEY ? '' : String(key))
-      }
-    >
-      {label !== undefined && label !== null && <Label>{label}</Label>}
-      <Select.Trigger>
-        <Select.Value />
-        <Select.Indicator />
-      </Select.Trigger>
-      <Select.Popover>
-        <ListBox>
-          {items.map((item) => (
-            <ListBox.Item
-              key={item.key}
-              id={item.key}
-              textValue={item.label}
-              isDisabled={item.isDisabled}
+    <div className={cn('w-full', className)}>
+      {label !== undefined && label !== null && (
+        <span className="mb-1.5 block text-[12px] font-medium text-[#3A3A3C]">{label}</span>
+      )}
+      <Select
+        value={selectedValue}
+        onValueChange={(next) => onChange(next === EMPTY_VALUE ? '' : next)}
+        disabled={isDisabled}
+      >
+        <SelectTrigger aria-label={ariaLabel} className="w-full">
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem
+              key={option.value || EMPTY_VALUE}
+              value={toValue(option.value)}
+              disabled={option.isDisabled}
             >
-              {item.label}
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
+              {option.label}
+            </SelectItem>
           ))}
-        </ListBox>
-      </Select.Popover>
-    </Select>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
+
+export default SelectField;

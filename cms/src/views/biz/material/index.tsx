@@ -11,8 +11,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Download,
   Eye,
@@ -56,6 +54,7 @@ import { categoryApi, type BizCategory } from '../../../lib/category.ts';
 import { QuickCreateCategory } from '../../../components/QuickCreateCategory.tsx';
 import { FileMedia } from '../../../components/FileMedia.tsx';
 import { FileCard, type FileCardAction } from '../../../components/FileCard.tsx';
+import ListPagination from '../../../components/ListPagination.tsx';
 
 const PAGE_SIZE = 24;
 
@@ -277,9 +276,6 @@ export default function MaterialCenterView({ permissions }: { permissions?: stri
 
   /** 排序已由服务端处理，当前页直接展示后端返回顺序 */
   const visibleRecords = records;
-
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -719,6 +715,17 @@ export default function MaterialCenterView({ permissions }: { permissions?: stri
             )}
           </div>
         </div>
+        {!loading && (
+          <ListPagination
+            total={total}
+            page={page}
+            pageSize={PAGE_SIZE}
+            unit="个素材"
+            extra={selected.size ? `已选 ${selected.size} 个` : undefined}
+            className="pt-2 border-t border-[#F2F2F7]"
+            onPageChange={setPage}
+          />
+        )}
       </div>
 
       {uploadOpen && uploadName && (
@@ -911,37 +918,6 @@ export default function MaterialCenterView({ permissions }: { permissions?: stri
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* 分页 */}
-      {!loading && total > 0 && (
-        <div className="bg-white rounded-[18px] border border-[#E5E5EA] px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#86868B]">
-          <span>
-            共 {total} 个素材{selected.size ? ` · 已选 ${selected.size} 个` : ''} · 第{' '}
-            {currentPage}/{totalPages} 页
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-8 w-8 rounded-lg border border-[#E5E5EA] flex items-center justify-center text-[#3A3A3C] hover:bg-[#F5F5F7] disabled:opacity-40 transition-colors"
-              aria-label="上一页"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-2 tabular-nums text-[#3A3A3C]">{currentPage}</span>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-8 w-8 rounded-lg border border-[#E5E5EA] flex items-center justify-center text-[#3A3A3C] hover:bg-[#F5F5F7] disabled:opacity-40 transition-colors"
-              aria-label="下一页"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
         </div>
       )}
 

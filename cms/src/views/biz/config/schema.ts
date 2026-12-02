@@ -144,8 +144,8 @@ export const SPLASH_AUDIO_KEY = 'splashAudioUrl';
  * 开屏画布文档（JSON 字符串）
  * ------------------------------------------------------------------
  * 开屏的主体内容改由「PC / 移动两块独立画布」描述：文本、图片、图形、HTML，
- * 坐标与尺寸存设计像素，客户端换算成百分比渲染。背景素材（图片 / 视频互斥）
- * 存在画布文档里，客户端按背景类型决定渲染视频还是组件。
+ * 坐标与尺寸存设计像素，客户端换算成百分比渲染。背景图片 / 视频可同时存在，
+ * 图片先显示，视频加载完成后覆盖。
  */
 export const SPLASH_CANVAS_KEY = 'splashCanvas';
 /** 开屏展示时长（秒），留空则由客户端按素材时长自动判断 */
@@ -354,28 +354,10 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
     placeholder: '8',
   },
   {
-    key: 'clientUrl',
-    label: '客户端地址',
-    defaultValue: '',
-    placeholder: '请输入客户端地址',
-  },
-  {
     key: 'contactLinks',
     label: '联系方式',
     control: 'contactList',
     defaultValue: stringifyContactLinks(DEFAULT_CONTACT_LINKS),
-  },
-  {
-    key: 'cmsUrl',
-    label: 'CMS 地址',
-    defaultValue: '',
-    placeholder: '请输入 CMS 地址',
-  },
-  {
-    key: 'adminUrl',
-    label: '开发后台地址',
-    defaultValue: '',
-    placeholder: '请输入开发后台地址',
   },
   {
     key: 'icpNo',

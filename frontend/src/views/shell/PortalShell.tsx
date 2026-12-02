@@ -475,6 +475,7 @@ export function PortalShell({
                   />
                 ) : (
                   <SettingsSection
+                    isLoggedIn={isLoggedIn}
                     profileContent={profileContent}
                     messagesContent={renderMessages(false)}
                     onOpenFavorites={loadFavoriteSources}

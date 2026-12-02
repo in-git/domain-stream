@@ -271,11 +271,11 @@ export interface SplashOrientationDoc {
   background: string;
   /** 背景图（后端路径），空表示纯色底 */
   backgroundImage?: string;
-  /** 背景视频（后端路径），与背景图可同时保留；是否渲染由 backgroundKind 决定 */
+  /** 背景视频（后端路径），与背景图可同时保留；视频就绪后覆盖图片 */
   backgroundVideo?: string;
   /** 背景视频封面（后端路径，视频模块带入）；渲染背景视频时作为 poster */
   backgroundVideoCover?: string;
-  /** 背景模式：image 显示背景图，video 显示背景视频，缺省时有视频即视频 */
+  /** 旧版兼容字段，新开屏不再依赖它决定渲染 */
   backgroundKind?: 'image' | 'video';
   /** 背景素材铺法，缺省按等比铺满 */
   backgroundMode?: SplashImageMode;
@@ -435,13 +435,12 @@ function parseOrientation(raw: unknown, key: 'pc' | 'mobile'): SplashOrientation
   doc.backgroundVideo = typeof row.backgroundVideo === 'string' ? row.backgroundVideo.trim() : '';
   doc.backgroundVideoCover =
     typeof row.backgroundVideoCover === 'string' ? row.backgroundVideoCover.trim() : '';
-  // 背景模式：图片 / 视频，两种素材都保留时按它只渲染其中一类；旧配置按「有视频即视频」
-  doc.backgroundKind =
-    row.backgroundKind === 'image' || row.backgroundKind === 'video'
-      ? row.backgroundKind
-      : doc.backgroundVideo
-        ? 'video'
-        : 'image';
+  // 旧版兼容提示：图片 / 视频可以同时存在，图片优先；新开屏忽略该字段
+  doc.backgroundKind = doc.backgroundImage
+    ? 'image'
+    : doc.backgroundVideo
+      ? 'video'
+      : 'image';
   doc.backgroundMode =
     row.backgroundMode === 'fit' ||
     row.backgroundMode === 'cover' ||

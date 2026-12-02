@@ -22,7 +22,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import type { Swiper as SwiperClass } from 'swiper';
 import 'swiper/css';
-import { Switch } from '@heroui/react';
+import { Switch } from '../../../components/ui/switch.tsx';
 import {
   ChevronLeft,
   ChevronRight,
@@ -713,19 +713,14 @@ export function ImageTextEditorPage({
         </div>
 
         <Switch
-          isSelected={needCrop}
-          onChange={setNeedCrop}
+          checked={needCrop}
+          onCheckedChange={setNeedCrop}
           aria-label="上传前裁剪图片"
           className="mb-2 flex flex-row items-center self-start gap-2"
         >
-          <Switch.Content className="gap-2">
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-            <span className="text-[12px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
-              上传前裁剪图片
-            </span>
-          </Switch.Content>
+          <span className="text-[12px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
+            上传前裁剪图片
+          </span>
         </Switch>
         <div
           onDragOver={(e) => {
